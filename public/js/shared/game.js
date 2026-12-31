@@ -45,9 +45,9 @@ export class Game {
 
   // ------------------------------------------------------------ moving
   goto(p, to, mode, path = [to]) {
-    p.stats.fall = Math.max(p.stats.fall, p.pos - to);
+    p.stats.fall = Math.max(p.stats.fall, p.pos - to); const from = p.pos;
     p.pos = to; if (p === this.current) this.floor = Math.max(this.floor, to - MAX_LOSS); // counted from the highest place of this turn
-    this.ev('move', { p: p.id, path, mode });
+    this.ev('move', { p: p.id, path, mode, from });
   }
   // Thrown by somebody or something. Never reaches the summit.
   shove(p, delta, mode = delta < 0 ? 'roll' : 'fly') {
@@ -173,7 +173,7 @@ export class Game {
     }
     p.stats.thrown++; if (backfire) p.stats.self++;
     victims.forEach((q) => { if (q !== p) q.stats.hit++; });
-    const main = kind === 'rocket' || kind === 'banana' ? p : t; const start = main?.pos; const shown = this.show('item', kind + (backfire ? '!' : ''), { p: p.id, kind, backfire, target: (aim ?? victims[0])?.id, victims: victims.map((q) => q.id), from: p.pos, to: backfire ? p.pos : kind === 'bigball' ? Math.max(0, p.pos - 15) : victims[0]?.pos ?? p.pos });
+    const main = kind === 'rocket' || kind === 'banana' ? p : t; const start = main?.pos; const shown = this.show('item', kind + (backfire ? '!' : ''), { p: p.id, kind, backfire, target: (aim ?? victims[0])?.id, at: (aim ?? victims[0])?.pos, victims: victims.map((q) => q.id), from: p.pos, to: backfire ? p.pos : kind === 'bigball' ? Math.max(0, p.pos - 15) : victims[0]?.pos ?? p.pos });
     const back = (q, mode) => this.shove(q, -this.far(kind, 'back'), mode);
     switch (kind) {
       case 'snowball': back(t); break;

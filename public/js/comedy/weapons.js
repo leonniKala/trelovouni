@@ -5,6 +5,7 @@ import * as G from '../gadgets.js';
 import { V, ease } from './director.js';
 import { pressBall, trail, dodge } from './stuff.js';
 import * as J from './gags.js';
+import { flight, fallTime } from '../shared/path.js';
 const { sin: S, cos: C, PI, abs, max, random } = Math; const three = (f) => [f, f, f];
 export const CREAM = { n: 30, colors: ['#fff3f7', '#ff9fc4', '#e5333f'], geo: 'ball', size: 0.16, speed: 5, life: 0.9 };
 
@@ -81,8 +82,8 @@ async function banana(x) {
 // The Christmas tree with an engine. Shared with backfires.js.
 export const flame = (x, tree, n = 2) => { x.burst(tree.position.clone().add(V(0, -0.1, 0)), { n, colors: ['#ffb13d', '#ff5b3d', '#ffe066'], glow: true, size: 0.14, speed: 1.6, g: 1, life: 0.45 }); if (random() < 0.5) x.burst(tree.position, { n: 1, colors: ['#ffffff', '#dfe6ff'], fade: true, size: 0.32, speed: 1.2, g: -0.2, life: 0.9 }); };
 export async function ride(x, tree, to, { ms = 1700, high = 4.5, wild = 0.5, seat = 1.15 } = {}) {
-  const { p } = x; const from = tree.position.clone(); x.mood(p, 'hang', { gaze: null }); x.sfx('whoosh'); x.sfx('whistleUp', { rate: 0.8 }); x.shot(p, { dist: 11, el: 0.2, fast: 7 }); const last = from.clone(); const v = V();
-  await x.w.travel(tree, from, to, ms, high, (k) => { v.copy(tree.position).sub(last); last.copy(tree.position); const f = S(k * PI); tree.rotation.set(S(k * 17) * 0.25 * wild, tree.rotation.y + 0.09, S(k * 13) * 0.35 * wild); p.root.position.copy(tree.position); p.root.position.y += seat; p.flip.rotation.z = S(k * 40) * 0.12 - f * 0.5 * x.away; p.flip.rotation.x = -f * 0.7; p.who.flat = 1 + f * 0.25; if (!x.w.skip) flame(x, tree); const a = k * 30; if (random() < 0.4) x.burst(tree.position.clone().add(V(C(a) * 0.9, 1, S(a) * 0.9)), { n: 1, colors: ['#ff4d6d', '#ffd23f', '#5ec8f2'], geo: 'ball', size: 0.1, speed: 0.4, g: 2, life: 0.8 }); });
+  const { p } = x; const from = tree.position.clone(); x.mood(p, 'hang', { gaze: null }); x.sfx('whoosh'); x.sfx('whistleUp', { rate: 0.8 }); x.shot(p, { dist: 11, el: 0.2, fast: 7, glide: true }); const last = from.clone(); const v = V();
+  await x.w.travel(tree, from, to, fallTime(ms, flight(from, to)), high, (k) => { v.copy(tree.position).sub(last); last.copy(tree.position); const f = S(k * PI); tree.rotation.set(S(k * 17) * 0.25 * wild, tree.rotation.y + 0.09, S(k * 13) * 0.35 * wild); p.root.position.copy(tree.position); p.root.position.y += seat; p.flip.rotation.z = S(k * 40) * 0.12 - f * 0.5 * x.away; p.flip.rotation.x = -f * 0.7; p.who.flat = 1 + f * 0.25; if (!x.w.skip) flame(x, tree); const a = k * 30; if (random() < 0.4) x.burst(tree.position.clone().add(V(C(a) * 0.9, 1, S(a) * 0.9)), { n: 1, colors: ['#ff4d6d', '#ffd23f', '#5ec8f2'], geo: 'ball', size: 0.1, speed: 0.4, g: 2, life: 0.8 }); });
   p.flip.rotation.set(0, 0, 0); p.who.flat = 1; tree.rotation.set(0, 0, 0); x.arrive(p);
 }
 // It grows under the feet, lights up, and is gone.

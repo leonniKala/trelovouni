@@ -4,12 +4,14 @@ import { LOOK_KEYS, cleanLook } from './shared/look.js';
 
 // ------------------------------------------------------------ quality
 // pixels: most pixels per point of the screen. most: most pixels of the whole picture, bigger screens (4K) stretch it. shadow: size of the shadow picture, 0 = none. samples: smooth edges (MSAA), 0 = a cheaper filter (FXAA).
+// scale: how much of the width and height is really drawn. The rest is added by FSR (post.js), which costs the card far less. 1 = every pixel is drawn.
 // ao: points per pixel for the soft shade in corners, 0 = none. soft: soft distance. detail: small things (grass, moss, stones, knots).
 // mesh: how round small things are, 1 = as round as they are drawn. lamps: real lamps near the camera. gems: 'glass' | 'plain' crystals. fine: the finest grain on rock, ice and snow.
 export const QUALITY = {
-  high: { name: 'Υψηλή', pixels: 1.75, most: 2560 * 1440, shadow: 2048, samples: 2, ao: 12, soft: true, detail: 1, mesh: 1, lamps: 3, gems: 'glass', fine: true, flakes: 500 },
-  medium: { name: 'Μεσαία', pixels: 1.25, most: 2240 * 1260, shadow: 1536, samples: 2, ao: 8, soft: true, detail: 0.5, mesh: 0.72, lamps: 1, gems: 'glass', fine: true, flakes: 350 },
-  low: { name: 'Χαμηλή', pixels: 1, most: 1920 * 1080, shadow: 1024, samples: 0, ao: 0, soft: false, detail: 0.15, mesh: 0.5, lamps: 0, gems: 'plain', fine: false, flakes: 200 },
+  max: { name: 'Μέγιστη', pixels: 1.75, most: 2560 * 1440, scale: 1, shadow: 2048, samples: 2, ao: 12, soft: true, detail: 1, mesh: 1, lamps: 3, gems: 'glass', fine: true, flakes: 500 },
+  high: { name: 'Υψηλή', pixels: 1.75, most: 2560 * 1440, scale: 0.77, shadow: 2048, samples: 2, ao: 12, soft: true, detail: 1, mesh: 1, lamps: 3, gems: 'glass', fine: true, flakes: 500 },
+  medium: { name: 'Μεσαία', pixels: 1.25, most: 2240 * 1260, scale: 0.77, shadow: 1536, samples: 2, ao: 8, soft: true, detail: 0.5, mesh: 0.72, lamps: 1, gems: 'glass', fine: true, flakes: 350 },
+  low: { name: 'Χαμηλή', pixels: 1, most: 1920 * 1080, scale: 0.77, shadow: 1024, samples: 0, ao: 0, soft: false, detail: 0.15, mesh: 0.5, lamps: 0, gems: 'plain', fine: false, flakes: 200 },
 };
 
 // ------------------------------------------------------------ time of the day
@@ -69,7 +71,7 @@ if (!QUALITY[chosen.quality]) chosen.quality = 'auto'; if (!TIMES[chosen.time]) 
 export function choose(change, keep = true) { Object.assign(chosen, change); if (keep) try { localStorage.setItem(KEY, JSON.stringify(chosen)); } catch { /* private window */ } listeners.forEach((f) => f(chosen)); }
 export const watch = (f) => { listeners.add(f); return () => listeners.delete(f); };
 const touch = () => { try { return matchMedia('(pointer: coarse)').matches; } catch { return false; } };
-export const LEVELS = ['high', 'medium', 'low'];
+export const LEVELS = ['high', 'medium', 'low']; // the way down for a slow device; 'max' is only for who asks for it
 export const startLevel = () => (chosen.quality === 'auto' ? (touch() ? 'medium' : 'high') : chosen.quality);
 // Small things are built once, when the page opens.
 export const built = () => QUALITY[startLevel()] || QUALITY.high;

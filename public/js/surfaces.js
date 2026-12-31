@@ -93,9 +93,10 @@ const SLABS = `vec2 toss(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.
         for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)); vec2 c = i + g; c.x = mod(c.x, n); vec2 r = g + 0.12 + 0.76 * toss(c) - q; float d = dot(r, r); if (d < best) { best = d; mr = r; mg = g; } }
         float edge = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = mg + vec2(float(x), float(y)); if (x == 0 && y == 0) continue; vec2 c = i + g; c.x = mod(c.x, n); vec2 r = g + 0.12 + 0.76 * toss(c) - q; edge = min(edge, dot(0.5 * (mr + r), normalize(r - mr))); }
         vec2 c = i + mg; c.x = mod(c.x, n); id = toss(c + 17.0); return vec4(mr, edge, toss(c + 41.0).x); }`;
+// coat: the clear layer over ice, a second round of light for every point; only for the mountain that has ice.
 // fixed: snow and grass have one colour of their own and the colour of the corner is only the wall. Otherwise the corner gives the colour of everything.
-export function land({ side = THREE.FrontSide, fixed = false } = {}) {
-  const { fine } = built(); const { rock, ice, snow } = MATERIAL; const m = fine ? new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: rock.rough, side, clearcoat: ice.clearcoat, clearcoatRoughness: ice.clearcoatRoughness }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rock.rough, side });
+export function land({ side = THREE.FrontSide, fixed = false, coat = false } = {}) {
+  const { fine } = built(); const { rock, ice, snow } = MATERIAL; const wet = fine && coat; const m = wet ? new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: rock.rough, side, clearcoat: ice.clearcoat, clearcoatRoughness: ice.clearcoatRoughness }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rock.rough, side });
   m.onBeforeCompile = (s) => {
     carry(s, 'attribute vec4 aKind; varying vec4 vKind;', 'vKind = aKind;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -123,10 +124,10 @@ export function land({ side = THREE.FrontSide, fixed = false } = {}) {
       diffuseColor.rgb = mix(stone, cold, ice); diffuseColor.rgb = mix(diffuseColor.rgb, lawn, grass); diffuseColor.rgb = mix(diffuseColor.rgb, fluff, snow);
       vec4 hh = mid * vec4(0.0, vec3(0.17)) * (0.05 * snow + 0.2 * grass) + fin * vec4(0.0, vec3(0.9)) * (0.035 * bare + 0.008 * snow + 0.05 * grass) * close; hh.yzw -= tilt * (bare + hard);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor + grit * 0.2, ${f(snow.rough)}, max(snow, grass)); roughnessFactor = mix(roughnessFactor, clamp(mix(${f(ice.rough[0])}, ${f(ice.rough[1])}, gloss) * uTb.y, 0.05, 1.0), hard);`)
-      .replace('#include <normal_fragment_maps>', dent('hh.yzw', '1.0')).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>${fine ? '\nmaterial.clearcoat *= hard;' : ''}`)
+      .replace('#include <normal_fragment_maps>', dent('hh.yzw', '1.0')).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>${wet ? '\nmaterial.clearcoat *= hard;' : ''}`)
       .replace('#include <opaque_fragment>', `{ float nv = saturate(dot(normal, normalize(vViewPosition))); outgoingLight += vec3(0.42, 0.78, 0.98) * pow(1.0 - nv, 2.6) * ${f(ice.edge)} * hard * (0.35 + 0.65 * dot(outgoingLight, vec3(0.33))); ${fine ? `outgoingLight += vec3(1.0, 0.98, 0.94) * twinkle(vAt, eye) * snow * ${f(snow.sparkle)} * uTb.w * (1.0 - smoothstep(12.0, 30.0, dist)) * 1.3;` : ''} }\n` + GLOWS('mix(vec3(0.07, 0.045, 0.035) + grass * 0.08, vec3(0.08, 0.10, 0.16), max(ice, snow))', '0.10'));
   };
-  m.customProgramCacheKey = () => 'land' + fine + fixed; return m;
+  m.customProgramCacheKey = () => 'land' + fine + wet + fixed; return m;
 }
 
 // ------------------------------------------------------------ snow on things: soft, fine grain, a few crystals that catch the light

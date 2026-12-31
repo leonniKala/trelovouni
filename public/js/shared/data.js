@@ -1,5 +1,5 @@
 // Mountain, traps, things to throw, characters. Used by the server and the browser.
-import { LAST } from './path.js';
+import { LAST, tilesApart, throwTime, fallTime } from './path.js';
 export { LAST };
 
 export const BACKFIRE = 0.5; // chance that a weapon hits the one who used it
@@ -97,14 +97,18 @@ export const BRAKE = { robot: 700 }; // extra time on the last tile
 const SCENES = {
   snowball: [1800, 3600], 'snowball!': [2300, 4300], slipper: [1450, 3500], 'slipper!': [1900, 4100], glove: [1200, 3900], 'glove!': [2300, 4600], cake: [1400, 3300], 'cake!': [1900, 3900], cracker: [1600, 3700], 'cracker!': [2300, 4200], clown: [1600, 3800], 'clown!': [2600, 4300], 'banana!': [2200, 4400], pizza: [1450, 3900], 'pizza!': [1900, 4400], rocket: [1000, 4250], 'rocket!': [1000, 5200], banana: [1450, 2200], slip: [250, 3750], goat: [950, 4200], eagle: [1200, 6450], bear: [1400, 4650], catapult: [1200, 5050], seesaw: [2850, 5250], spring: [1000, 4850], elephant: [1200, 4400], cannon: [2100, 3950], ostrich: [1200, 6000],
 };
+// The flights take as long as their way is (path.js). These say how much longer or shorter than what was measured above.
+const FALL = { eagle: 2500, rocket: 2125, 'rocket!': 2125, seesaw: 1850, spring: 1500, catapult: 1500, cannon: 1450, elephant: 1300 }; const STILL = ['ostrich'];
+const fell = (e) => { if (e.from === undefined || STILL.includes(e.by)) return 0; const ms = FALL[e.by] ?? 1050; return Math.round(0.8 * (fallTime(ms, tilesApart(e.from, e.path.at(-1))) - ms)); };
+const threw = (e) => (e.at === undefined || e.kind === 'rocket' || (e.kind === 'banana' && !e.backfire) ? 0 : Math.round((((d) => (d < 11 ? 500 * throwTime(d) / throwTime(12) : throwTime(d)))(tilesApart(e.from, e.at)) - 500) * (e.backfire ? 1.4 : 1)));
 export function duration(e, char) {
   switch (e.t) {
     case 'turn': return 1200;
     case 'dice': return 2700;
-    case 'move': if (e.by) return SCENES[e.by]?.[1] ?? 5000; return { walk: 500 + e.path.length * stepTime(char, e.path.length) + (BRAKE[char] || 0), eagle: 5500, spring: 4900, sneeze: 3400, cannon: 5200, seesaw: 3200, ostrich: 2700 + e.path.length * 200, roll: 1100 + e.path.length * 250, slap: 3100 }[e.mode] ?? 3500;
+    case 'move': if (e.by) return (SCENES[e.by]?.[1] ?? 5000) + fell(e); return { walk: 500 + e.path.length * stepTime(char, e.path.length) + (BRAKE[char] || 0), eagle: 5500, spring: 4900, sneeze: 3400, cannon: 5200, seesaw: 3200, ostrich: 2700 + e.path.length * 200, roll: 1100 + e.path.length * 250, slap: 3100 }[e.mode] ?? 3500;
     case 'trap': if (SCENES[e.kind]) return 1250 + SCENES[e.kind][0] + (e.dest === undefined ? SCENES[e.kind][1] : 0); return 1250 + ({ elephant: 4000, cannon: 3900, seesaw: 2600, ostrich: 2400, yeti: 3300, bear: 3600, eagle: 2000, spring: 2000 }[e.kind] ?? 2700); // first it comes out of the mountain
     case 'found': return 3150;
-    case 'item': { const s = SCENES[e.kind + (e.backfire ? '!' : '')]; if (s) return s[0] + (e.dest === undefined ? s[1] : 0); } if (e.kind === 'clown') return e.backfire ? 7700 : 7100; if (e.kind === 'pizza') return e.backfire ? 5500 : 4900; return e.kind === 'rocket' || e.kind === 'banana' ? 2000 : e.backfire ? 5200 : 4200;
+    case 'item': { const s = SCENES[e.kind + (e.backfire ? '!' : '')]; if (s) return s[0] + threw(e) + (e.dest === undefined ? s[1] : 0); } if (e.kind === 'clown') return e.backfire ? 7700 : 7100; if (e.kind === 'pizza') return e.backfire ? 5500 : 4900; return e.kind === 'rocket' || e.kind === 'banana' ? 2000 : e.backfire ? 5200 : 4200;
     case 'slip': return e.by ? 0 : SCENES.slip[0] + (e.dest === undefined ? SCENES.slip[1] : 0);
     case 'status': return e.by ? 0 : e.on ? 1400 : 500;
     case 'note': return 1900;

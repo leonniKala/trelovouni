@@ -89,7 +89,7 @@ function terrain(scene, mountain, NA, NR, RM, drop) {
     const sunk = y < 0.4 && mountain === MAIN ? smooth(-floor(pos[i * 3], pos[i * 3 + 2]), 0.34, 0.8) : smooth(-y, 0.25, 0.6); if (sunk) { c.lerp(BED, sunk); for (let q = 0; q < 4; q++) w[q] *= 1 - sunk; } col.push(c.r, c.g, c.b); kinds.push(...w);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aKind', new THREE.Float32BufferAttribute(kinds, 4));
-  const m = new THREE.Mesh(g, land({ fixed: true })); m.receiveShadow = true; m.castShadow = true; scene.add(m);
+  const m = new THREE.Mesh(g, land({ fixed: true, coat: mountain === MAIN })); m.receiveShadow = true; m.castShadow = true; scene.add(m);
 }
 // Thick snow and moss on both edges of the path. On the outside it hangs down the wall in drops. Returns the places where it hangs lowest.
 function caps(scene) {

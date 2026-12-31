@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as P from '../props.js';
 import * as G from '../gadgets.js';
 import { LAST } from '../shared/data.js';
+import { flight, fallTime } from '../shared/path.js';
 import { V, ease } from './director.js';
 import { bubble, feather, sneeze } from './stuff.js';
 import * as J from './gags.js';
@@ -30,7 +31,7 @@ async function eagle(x) {
   bird.rotation.z = 0; x.mood(p, 'fear', { gaze: bird }); x.sfx('eagle'); const a = face.clone(); const grip = () => x.crown(p).add(V(0, -0.05, 0)); await x.tween(220, (k) => { bird.position.lerpVectors(a, grip(), k); flap(0.05, 30); }, ease.in); x.sfx('bump'); x.boing(p, -5); bird.rotation.set(0.1, x.view(p), 0);
   return async (to) => {
     x.drop(dark); const from = x.home(p); const by = { grandpa: 'flutter', granny: 'hatgrip', baby: 'clap', octopus: 'panic', robot: 'dazed', sausage: 'fly', dragon: 'flutter' }[p.char]; x.mood(p, 'airwalk', { gaze: null }); x.shot(p, { dist: 9.5, up: 1.4 }); const high = to.clone().add(V(0, 4.5, 0)); let phase = 0; const last = from.clone(); const m = V(); let shed = 0;
-    await x.w.travel(p.root, from, high, x.brief ? 1500 : 2300, 3.6, (k) => {
+    await x.w.travel(p.root, from, high, fallTime(x.brief ? 1300 : 2000, flight(from, high)), 3.6, (k) => {
       m.copy(p.root.position).sub(last); last.copy(p.root.position); if (m.lengthSq() > 0.0004) { const go = near(Math.atan2(m.x, m.z) - x.w.cam.az); p.root.rotation.y += near(x.w.cam.az + max(-1, min(1, go)) - p.root.rotation.y) * 0.12; } bird.position.copy(grip()); bird.rotation.y = p.root.rotation.y; flap(0.05, 15, 0.7); p.flip.rotation.z = S(k * 22) * 0.12; p.who.flat = 1.06 + S(k * 30) * 0.04;
       if (k > 0.3 && !phase) { phase = 1; x.mood(p, 'peek', { gaze: null }); } if (k > 0.42 && phase === 1) { phase = 2; x.look(p, 'camera'); x.sfx('nervous'); } if (k > 0.52 && phase === 2) { phase = 3; x.mood(p, by, { gaze: null }); x.voice(p, 'oh'); } if (k > shed) { shed += 0.14; x.burst(bird.position, { n: 2, colors: ['#8f4f28', '#ffffff'], geo: 'leaf', size: 0.14, speed: 1.4, g: 0.8, life: 1.7, sway: 1 }); }
     }, ease.io);

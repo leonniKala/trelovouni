@@ -39,6 +39,9 @@ const fromPolar = (r, a, y, m = MAIN) => V(m.x + Math.sin(a) * r, y, m.z + Math.
 // Everything that can be found, thrown and held up.
 const THROWN = { ...P.THROWN, clown: () => G.clownBox(1.2), pizza: G.pizza };
 
+// A spring without swinging: it starts softly, follows, and stops softly. v[n]: its speed. time: about how far it lags behind, in seconds.
+function damp(v, n, from, to, time, dt) { const w = 2 / time; const x = w * dt; const e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x); const d = from - to; const s = ((v[n] || 0) + w * d) * dt; v[n] = ((v[n] || 0) - w * s) * e; return to + (d + s) * e; }
+
 export class World {
   constructor(canvas, tags) {
     this.canvas = canvas; this.tagsEl = tags;
@@ -67,10 +70,10 @@ export class World {
     await step(0.2, () => { this.icons = this.drawIcons(); });
     await step(0.5, () => buildScenery(this));
     await step(1, () => this.buildPath());
-    await step(1, () => { this.crowd = new Crowd(this.scene); this.warm(); }); this.renderer.setAnimationLoop((t) => this.frame(t));
+    await step(1, () => { this.crowd = new Crowd(this.scene); this.post?.ground(this.scene); this.warm(); }); this.renderer.setAnimationLoop((t) => this.frame(t));
   }
   // 60 pictures a second while something happens, 30 while the players think. Fast screens (120, 144 Hz) do not get more than that either.
-  frame(t) { if (this.quiet()) this.calm = Math.min(60, (this.calm || 0) + 1); else this.calm = 0; if (t - (this.drawn ?? -99) < (this.calm > 40 ? 27 : 12.5)) return; this.drawn = t; this.tick(); }
+  frame(t) { if (this.quiet()) this.calm = Math.min(60, (this.calm || 0) + 1); else this.calm = 0; if (t - (this.drawn ?? -99) < (this.calm > 40 ? 27 : 12.5)) return; const gap = (t - (this.drawn ?? t - 16.7)) / 1000; this.drawn = t; this.tick(gap); }
   quiet() { const e = (this.eye_ ??= V()); const moving = this.camera.position.distanceToSquared(e) > 1e-5; e.copy(this.camera.position); return this.cam.mode === 'menu' || !(this.tweens.size || this.party || this.cam.drag || this._director?.scene || moving); }
   // Everything that will be needed later is drawn once behind the loading picture, very small. Otherwise the first throw of every weapon would stutter.
   warm() {
@@ -194,7 +197,7 @@ export class World {
     return V(...beside(p, 0.42 + o[1], TOP)).add(V(Math.cos(p.rot) * o[0], along(i, o[0] / STEP).y - p.y, -Math.sin(p.rot) * o[0])); // the path climbs, so whoever stands further on stands higher
   }
   reset(state) {
-    this.drop(); this.fx.amount = { high: 1, medium: 0.75 }[this.level] || (this.level ? 0.5 : 1);
+    this.drop(); this.fx.amount = { high: 1, medium: 0.75 }[this.level] || (this.level === 'low' ? 0.5 : 1);
     state.players.forEach((p, i) => this.pawns.set(p.id, this.makePawn(p, i)));
     this.cam.mode = 'follow'; this.sync(state);
   }
@@ -231,8 +234,9 @@ export class World {
   }
   wait(ms) { return this.tween(ms, () => {}); }
   finishAll() { for (const w of [...this.tweens]) { this.tweens.delete(w); w.fn(w.curve(1)); w.resolve(); } }
-  tick() {
-    const delta = this.clock.getDelta(); const real = Math.min(delta, 0.1); if (this.hold > 0) { this.hold -= real; if (this.hold <= 0) this.tempo = 1; } const tempo = this.rate * (this.tempo ?? 1); const dt = real * tempo; const now = this.clock.elapsedTime; // tempo: the short stop at a blow, slow motion
+  // gap: seconds since the last picture by the clock of the screen. It is steadier than our own clock, so nothing jerks.
+  tick(gap) {
+    const own = this.clock.getDelta(); const delta = gap ?? own; const real = Math.min(delta, 0.1); if (this.hold > 0) { this.hold -= real; if (this.hold <= 0) this.tempo = 1; } const tempo = this.rate * (this.tempo ?? 1); const dt = real * tempo; const now = this.clock.elapsedTime; // tempo: the short stop at a blow, slow motion
     this.adapt(delta);
     for (const w of [...this.tweens]) { w.t += Math.min(delta, 3) * tempo; const k = Math.min(1, w.t / w.len); w.fn(w.curve(k)); if (k >= 1) { this.tweens.delete(w); w.resolve(); } }
     for (const f of this.tickers) f(real, now);
@@ -277,7 +281,7 @@ export class World {
   moveCamera(dt, now) {
     const c = this.cam; const tall = Math.max(1, 1.2 / this.camera.aspect); let az; let el; let dist; const target = V(); const pawn = this.pawns.get(c.focus); const shot = c.mode === 'follow' && !this.party ? this.shot : null; let cut = false;
     if (shot) { // the director chose the picture
-      const q = shot.on.isVector3 ? shot.on : shot.on.isObject3D ? shot.on.getWorldPosition(target) : shot.on(); target.copy(q); const p = nearest(target); az = (target.y > TOPS.main - 1 && Math.hypot(target.x, target.z) < 3.2 ? 0 : p.view) + shot.az; el = shot.el + (p.kind === 'bridge' ? 0.12 : 0); dist = Math.max(shot.dist, inTunnel(p.s) ? 7 : 0) * Math.min(tall, 1.35); target.y += shot.up; cut = shot.cut; shot.cut = false;
+      const q = shot.on.isVector3 ? shot.on : shot.on.isObject3D ? shot.on.getWorldPosition(target) : shot.on(); target.copy(q); const p = nearest(target); az = (target.y > TOPS.main - 1 && Math.hypot(target.x, target.z) < 3.2 ? 0 : p.view) + shot.az; el = shot.el + (p.kind === 'bridge' ? 0.12 : 0); dist = Math.max(shot.dist, inTunnel(p.s) ? 7 : 0) * Math.min(tall, 1.35); target.y += shot.up; cut = shot.cut; shot.cut = false; if (shot.glide) c.soft = 0.9;
     } else if (c.mode === 'menu') { az = now * 0.05; el = 0.2; dist = CAMERA.menu * Math.min(tall, 1.8); target.set(MIDDLE.x, 8, MIDDLE.z); } else if ((c.mode === 'all' || !pawn) && !c.track) {
       az = MIDDLE.a; el = 0.36; dist = CAMERA.all * Math.min(tall, 2.4); target.set(MIDDLE.x, 6.5, MIDDLE.z);
     } else {
@@ -285,8 +289,10 @@ export class World {
       if (c.ahead && !c.track) { const q = along(Math.min(LAST - 1, pawn.pos + c.ahead * (tall > 1.2 ? 0.36 : 0.45))); target.set(q.x, q.y, q.z); az = q.view; }
       el = CAMERA.tilt + (tilePos(THREE.MathUtils.clamp(Math.round(nearest(p).s), 0, LAST)).kind === 'bridge' ? CAMERA.bridge : 0); dist = c.ahead ? CAMERA.ahead * Math.min(tall, 2) : CAMERA.far * Math.min(tall, 1.55); target.y += 1.1; // the feet stay above the dice button
     }
-    const k = cut ? 1 : 1 - Math.exp(-dt * (shot ? shot.fast : c.track ? 4 : 2.4)); this.stage = shot ? nearest(target).s : null; c.az = c.mode === 'menu' ? az : turnTo(c.az, az, k);
-    c.el += (el - c.el) * k; c.dist += (dist - c.dist) * k; c.target.lerp(target, k);
+    const k = cut ? 1 : 1 - Math.exp(-dt * (shot ? shot.fast : c.track ? 4 : 2.4)); this.stage = shot ? nearest(target).s : null; c.soft = cut ? 0 : Math.max(0, (c.soft || 0) - dt); // soft: it turns gently while it follows something around the mountain
+    const v = (c.v ??= {}); if (cut || c.mode !== 'follow') for (const n in v) v[n] = 0; const lag = 1.25 / (shot ? shot.fast : c.track ? 4 : 2.4); const slow = c.soft > 0 ? Math.max(lag, 0.34) : lag; const go = (n, from, to, time) => (cut ? to : damp(v, n, from, to, time, dt));
+    c.az = c.mode === 'menu' ? az : go('az', c.az, c.az + near(az - c.az), slow);
+    c.el = go('el', c.el, el, slow); c.dist = go('dist', c.dist, dist, slow); for (const n of ['x', 'y', 'z']) c.target[n] = go(n, c.target[n], target[n], lag);
     // A straight line between two sides would cut through the mountain.
     if (c.mode === 'follow') { const g = groundAt(c.target.x, c.target.z); if (c.target.y < g + 0.6) c.target.y = g + 0.6; }
     if (!c.drag) { c.idle = (c.idle || 0) + dt; if (c.idle > 6 && c.mode === 'follow') { c.userAz *= 1 - k; c.userEl *= 1 - k; } } else c.idle = 0;
@@ -343,9 +349,11 @@ export class World {
   // Moves something from one place to another around the mountain, never through it.
   travel(obj, from, to, ms, high, extra, curve = ease.lin) {
     const p = polar(from); const q = polar(to); const da = near(q.a - p.a); let lift = high;
+    const way = (k) => fromPolar(p.r + (q.r - p.r) * k + Math.sin(k * Math.PI) * (1 + Math.abs(da) * 2), p.a + da * k, 0, p.m);
+    if (p.m === q.m) { for (let k = 0.1; k < 0.91; k += 0.04) { const g = way(k); lift = Math.max(lift, (groundAt(g.x, g.z) + TOP + 0.3 - p.y - (q.y - p.y) * k) / Math.sin(k * Math.PI)); } lift = Math.min(lift, high + 7); } // the whole arc goes higher, instead of a kink where it would touch the rock
     if (p.m !== q.m) for (let k = 0.08; k < 0.95; k += 0.04) lift = Math.max(lift, (groundAt(from.x + (to.x - from.x) * k, from.z + (to.z - from.z) * k) + 1.5 - from.y - (to.y - from.y) * k) / Math.sin(k * Math.PI)); // from one mountain to the other, over everything
     return this.tween(ms, (k) => {
-      if (k === 1) obj.position.copy(to); else if (p.m !== q.m) { obj.position.lerpVectors(from, to, k); obj.position.y += Math.sin(k * Math.PI) * lift; } else { const r = p.r + (q.r - p.r) * k + Math.sin(k * Math.PI) * (1 + Math.abs(da) * 2); const a = p.a + da * k; obj.position.copy(fromPolar(r, a, 0, p.m)); obj.position.y = Math.max(p.y + (q.y - p.y) * k + Math.sin(k * Math.PI) * high, groundAt(obj.position.x, obj.position.z) + TOP); }
+      if (k === 1) obj.position.copy(to); else if (p.m !== q.m) { obj.position.lerpVectors(from, to, k); obj.position.y += Math.sin(k * Math.PI) * lift; } else { obj.position.copy(way(k)); obj.position.y = Math.max(p.y + (q.y - p.y) * k + Math.sin(k * Math.PI) * lift, groundAt(obj.position.x, obj.position.z) + TOP); }
       extra?.(k);
     }, curve);
   }

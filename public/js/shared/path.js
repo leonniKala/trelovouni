@@ -65,6 +65,12 @@ export function railing(leg, w) {
   const from = edge((d) => d); const to = leg.length - edge((d) => leg.length - d); const posts = Math.round((leg.length - 3) / 2.1); const lift = [from, to].map((d) => Math.max(0, ground(d) - leg.at(d).y));
   return { from, to, posts, at(k) { const p = leg.at(from + (to - from) * k); p.y += lift[k < 0.5 ? 0 : 1] * Math.max(0, 1 - Math.min(k, 1 - k) * posts); return p; } };
 }
+// The length of a flight: around the mountain, or straight over to the other one. a, b: {x, y, z}
+export function flight(a, b) { const m = centreOf(a); if (m !== centreOf(b)) return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); const [p, q] = [a, b].map((c) => ({ r: Math.hypot(c.x - m.x, c.z - m.z), a: Math.atan2(c.x - m.x, c.z - m.z) })); return Math.hypot(near(q.a - p.a) * ((p.r + q.r) / 2 + 1), q.r - p.r, b.y - a.y); }
+// Milliseconds. Near things take a moment, far ones as long as the eye needs to follow; the longer the way, the faster it goes.
+export const throwTime = (d) => Math.round(Math.min(2300, 330 + 105 * Math.max(0, d) ** 0.72)); // something thrown at somebody
+export const fallTime = (ms, d) => Math.round(Math.min(2900, ms * Math.min(2.1, 0.72 + 0.04 * Math.max(0, d)))); // somebody sent flying; ms: how long that kind of flight takes over two tiles
+export const tilesApart = (i, k) => flight(tilePos(i), tilePos(k));
 // How far (sideways) the walked path is from a point of about the same height.
 const SAMPLES = []; for (let i = 0; i <= (LAST - 1) * 4; i++) SAMPLES.push({ s: i / 4, ...along(i / 4) });
 export function nearest(p) { let best = null; let d = Infinity; for (const q of SAMPLES) { const e = (q.x - p.x) ** 2 + (q.y - p.y) ** 2 * 1.5 + (q.z - p.z) ** 2; if (e < d) { d = e; best = q; } } return best; }

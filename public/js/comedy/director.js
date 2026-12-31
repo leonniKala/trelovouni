@@ -3,7 +3,7 @@
 // point `to` and shows the end. When the rules move nobody, `to` is the own tile.
 import * as THREE from 'three';
 import { LAST } from '../shared/data.js';
-import { TOPS, STEP, tilePos, along, beside } from '../shared/path.js';
+import { TOPS, STEP, tilePos, along, beside, flight, throwTime, fallTime } from '../shared/path.js';
 import { play as sound, joy } from '../sound.js';
 import { anim, pace } from './options.js';
 import { Audience } from './audience.js';
@@ -116,7 +116,7 @@ export class Scene {
   sign(p, shape, color) { this.w.fx.sign(shape, this.crown(p).add(V(0, 0.35, 0)), color); this.sfx(shape === 'ask' ? 'huh' : 'alert', { vol: 0.5 }); }
   streak(o, v) { if (!this.w.skip && Math.random() < 0.8) this.w.fx.line(o.position, v); }
   // --- the camera (CameraDirector lives in world.js: moveCamera follows world.shot)
-  shot(on, { dist = 8.5, az = 0, el = 0.24, up = 0.85, cut = false, fast = 5 } = {}) { if (this.dead) return; if (this.calm) { cut = false; dist = Math.max(dist, 11); az *= 0.4; fast = Math.min(fast, 3); } else dist *= 0.87; const at = on.root ? on.root : on; this.w.shot = { on: at, dist, az, el, up, cut, fast }; }
+  shot(on, { dist = 8.5, az = 0, el = 0.24, up = 0.85, cut = false, fast = 5, glide = false } = {}) { if (this.dead) return; if (this.calm) { cut = false; dist = Math.max(dist, 11); az *= 0.4; fast = Math.min(fast, 3); } else dist *= 0.87; const at = on.root ? on.root : on; this.w.shot = { on: at, dist, az, el, up, cut, fast, glide }; }
   // Two in one picture, if they stand close enough. Otherwise the first one alone.
   both(a, b, o = {}) { const p = a.root ? a.root.position : a; const q = b.root ? b.root.position : b.position || b; const d = p.distanceTo(q); if (d > 9) return this.shot(a, o); return this.shot(p.clone().lerp(q, 0.5), { ...o, dist: Math.max(o.dist || 8.5, 6.5 + d * 0.95) }); }
   close(a, b) { return a.root.position.distanceTo(b.root.position) <= 9; }
@@ -152,8 +152,8 @@ export class Scene {
   playIdleAnimation(p) { this.w.rest(p); }
   // Out of the blow into the air. Returns when it touches the ground.
   async playLaunch(p, to, { ms = 1050, high = 3, flips = 1, mood = 'fly', turn = 0, wave = false, dist = 11, whistle = true, trail = true, smoke = false, lean = 0.7 } = {}) {
-    const from = p.root.position.clone(); const far = from.distanceTo(to); if (this.calm) { flips = 0; turn = 0; high *= 0.6; } ms = clamp(ms + (far > 12 ? 350 : 0), 500, 2200); this.mood(p, mood, { gaze: null }); const r0 = p.root.rotation.y; const v0 = this.view(p); const goal = far > 0.3 ? clamp(near(Math.atan2(to.x - from.x, to.z - from.z) - v0), -0.9, 0.9) : 0; this.arrive(p); const v1 = this.view(p); const z0 = p.flip.rotation.z; // the head goes first, away from the blow
-    if (whistle) this.sfx('whistleUp', { rate: 1100 / ms }); this.shot(p, { dist, el: 0.2, fast: 7 }); let last = from.clone(); let fell = false; const v = V();
+    const from = p.root.position.clone(); const far = from.distanceTo(to); if (this.calm) { flips = 0; turn = 0; high *= 0.6; } const way = flight(from, to); ms = fallTime(ms, way); high *= clamp(0.85 + way / 70, 0.85, 1.5); dist += clamp((way - 12) * 0.12, 0, 4); this.mood(p, mood, { gaze: null }); const r0 = p.root.rotation.y; const v0 = this.view(p); const goal = far > 0.3 ? clamp(near(Math.atan2(to.x - from.x, to.z - from.z) - v0), -0.9, 0.9) : 0; this.arrive(p); const v1 = this.view(p); const z0 = p.flip.rotation.z; // the head goes first, away from the blow
+    if (whistle) this.sfx('whistleUp', { rate: 1100 / ms }); this.shot(p, { dist, el: 0.2, fast: 7, glide: true }); let last = from.clone(); let fell = false; const v = V();
     await this.w.travel(p.root, from, to, ms * Math.max(0.8, this.short), high, (k) => {
       this.w.tumble(p, flips * k * PI * 2); p.root.rotation.y = r0 + near(v0 + near(v1 - v0) * k + goal - r0) * Math.min(1, k * 4) + turn * k * PI * 2; p.flip.rotation.z = z0 * (1 - k) - this.away * lean * S(Math.min(1, k * 1.15) * PI); if (smoke && !this.w.skip && Math.random() < 0.5) this.w.fx.burst(p.root.position.clone().add(V(0, 0.8, 0)), { n: 1, colors: ['#5b5460', '#8d8798'], fade: true, size: 0.4, speed: 0.6, g: -0.3, life: 1 }); p.who.flat = 1 + (k < 0.2 ? S(k * 5 * PI) * 0.35 : 0);
       v.copy(p.root.position).sub(last); last.copy(p.root.position); if (trail && !this.w.skip && v.lengthSq() > 0.002) { L.copy(p.root.position).y += 0.8; if (Math.random() < 0.5) this.w.fx.line(L, v, '#ffffff', 1.1); }
@@ -206,9 +206,14 @@ export class Scene {
 
   // The thing flies to somebody. Close: in one picture. Far away: it leaves the picture here and comes into the picture there.
   async cross(o, who, { ms = 850, high = 2, spin, to = null, wait = 0 } = {}) {
-    const from = o.position.clone(); const goal = () => to ? (typeof to === 'function' ? to() : to) : this.on(who, 1); const d = from.distanceTo(goal()); const s = Math.sign(who.pos - this.p.pos) || 1; let last = from.clone(); const v = V();
+    // ms belongs to a throw over about three tiles; the real time follows from the way.
+    const from = o.position.clone(); const goal = () => to ? (typeof to === 'function' ? to() : to) : this.on(who, 1); const d = from.distanceTo(goal()); const way = flight(from, goal()); ms *= throwTime(way) / throwTime(12); const s = Math.sign(who.pos - this.p.pos) || 1; let last = from.clone(); const v = V();
     const fly = (k) => { spin?.(k); v.copy(o.position).sub(last); last.copy(o.position); if (v.lengthSq() > 0.004) this.streak(o, v); };
     if (d < 11) { this.both(this.p, who); this.look(who, o); await this.w.travel(o, from, goal(), ms * this.short, high, fly); return s; }
+    if (!this.calm) { // far away: the camera flies along, all the way round
+      const wide = clamp(9 + way * 0.09, 9, 15); let close = false; this.shot(o, { dist: wide, el: 0.26, fast: 8, glide: true }); this.look(who, o); high = Math.max(high, 2 + way * 0.07);
+      await this.w.travel(o, from, goal(), throwTime(way) * (this.brief ? 0.7 : 1), high, (k) => { fly(k); if (!close && k > 0.72) { close = true; this.shot(o, { dist: 8.6, fast: 8, glide: true }); } }); if (wait) await this.wait(wait); this.shot(who, { dist: 8, fast: 6 }); return s;
+    }
     const out = from.clone().add(this.side(this.p, s * 4).sub(this.home(this.p))).add(V(0, 2.4, 0)); this.shot(o, { dist: 10, fast: 9 }); await this.tween(ms * 0.42, (k) => { o.position.lerpVectors(from, out, k); fly(k * 0.42); }, ease.out);
     const come = this.side(who, -s * 4.5, 3); o.position.copy(come); last.copy(come); this.shot(who, { dist: 8.6, cut: true }); this.look(who, o); if (wait) await this.wait(wait); await this.tween(ms * 0.62, (k) => { o.position.lerpVectors(come, goal(), k); o.position.y += S(k * PI) * high * 0.35; fly(0.42 + k * 0.58); }, ease.lin); return s;
   }
@@ -220,6 +225,7 @@ export class Scene {
   }
   // The same thing a moment later at the one who threw it: comes into the picture from s, high or low.
   async comeBack(o, { s = 1, from = 5, up = 2.6, ms = 520, high = 0.4, front = 0, spin, to = null, curve = ease.in } = {}) {
+    const more = clamp(throwTime(this.foe ? flight(this.home(this.foe), this.home(this.p)) : 12) / throwTime(12), 0.8, 1.7); ms *= more; from *= clamp(more, 1, 1.4); // the farther it was thrown, the longer it takes to come back
     const a = this.side(this.p, s * from, up, front); o.position.copy(a); let last = a.clone(); const v = V(); await this.tween(ms, (k) => { const g = to ? to() : this.on(this.p, 1); o.position.lerpVectors(a, g, k); o.position.y += S(k * PI) * high; spin?.(k); v.copy(o.position).sub(last); last.copy(o.position); if (v.lengthSq() > 0.004) this.streak(o, v); }, curve);
   }
 }

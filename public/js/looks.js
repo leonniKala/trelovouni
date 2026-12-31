@@ -26,11 +26,12 @@ function cloudSheet(renderer) {
 }
 
 // ------------------------------------------------------------ sky
+// It is drawn after everything solid and lies behind all of it, so that no sky is painted where a mountain stands.
 export const SUN = new THREE.Vector3(-Math.sin(2.78), 0.095, -Math.cos(2.78)).normalize(); // seen across the lagoon from tile 30
 export function buildSky(world) {
   const { scene, tickers } = world; const u = Object.fromEntries(Object.entries({ low: C('#ffd27e'), warm: C('#ffb288'), mid: C('#f09db2'), high: C('#b49be0'), top: C('#6f98e2'), glow: C('#ffb45e'), cloud: C('#ffd0a8'), under: C('#a883b8'), haze: C('#caa9c6'), disc: 1, clouds: 1, shift: 0, aurora: 0, moon: 0, time: 0, map: cloudSheet(world.renderer), sunDir: SUN.clone() }).map(([k, value]) => [k, { value }]));
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(400, 48, 32), new THREE.ShaderMaterial({ uniforms: u, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false,
-    vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(400, 48, 32), new THREE.ShaderMaterial({ uniforms: u, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
+    vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.999999; }',
     fragmentShader: `uniform vec3 low; uniform vec3 warm; uniform vec3 mid; uniform vec3 high; uniform vec3 top; uniform vec3 glow; uniform vec3 cloud; uniform vec3 under; uniform vec3 haze; uniform vec3 sunDir; uniform float disc; uniform float clouds; uniform float shift; uniform float aurora; uniform float moon; uniform float time; uniform sampler2D map; varying vec3 vD;
       float h1(float x) { return fract(sin(x * 127.1) * 43758.5453); } float ring(float x, float n) { x = mod(x, n); float i = floor(x); float f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h1(i + n), h1(mod(i + 1.0, n) + n), f); }
       // one curtain of northern light: it winds along the sky, bright at its lower hem, and fades upwards from green to blue and violet
@@ -46,10 +47,10 @@ export function buildSky(world) {
         c = mix(mix(haze, low, 0.85 * smoothstep(-0.08, 0.015, h)), c, smoothstep(-0.015, 0.05, h));
         c += vec3(1.0, 0.9, 0.62) * smoothstep(0.99945, 0.9997, s) * step(0.35, disc) * 2.4; c = mix(c, vec3(0.95, 0.97, 1.1) * 1.4, smoothstep(0.9994, 0.9996, s) * moon); c += vec3(0.5, 0.6, 1.0) * pow(s, 90.0) * 0.35 * moon; gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
-      }` })); dome.renderOrder = -10; dome.frustumCulled = false; scene.add(dome);
+      }` })); dome.renderOrder = 50; dome.frustumCulled = false; scene.add(dome);
   // Small and big stars, each with its own brightness
   const stars = [[520, 1.6], [90, 2.8]].map(([N, size], n) => { const pts = new Float32Array(N * 3); const col = new Float32Array(N * 3); for (let i = 0; i < N; i++) { const a = hash(i, 1 + n, 1) * 6.283; const h = 0.05 + hash(i, 2, 5 + n) ** 1.4 * 0.85; const r = Math.sqrt(1 - h * h) * 380; pts.set([Math.sin(a) * r, h * 380, Math.cos(a) * r], i * 3); const b = 0.25 + hash(i, 7, n) * 0.75; col.set([b, b * 0.96, b * (0.85 + hash(i, 3, 9) * 0.25)], i * 3); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pts, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); const p = new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending })); p.renderOrder = -9; p.frustumCulled = false; dome.add(p); return p; });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pts, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); const p = new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false, blending: THREE.AdditiveBlending })); p.renderOrder = -9; p.frustumCulled = false; dome.add(p); return p; });
   const now = { ...paint(JOURNEY[SUNSET]) }; for (const k in now) if (now[k].isColor) now[k] = now[k].clone(); world.mood_ = now;
   tickers.push((dt, time) => { TIME.value = time; dome.position.copy(world.camera.position); u.shift.value = time * 0.0005; u.time.value = time; u.aurora.value = now.aurora; stars.forEach((p, i) => { p.material.opacity = now.stars * (i ? 0.75 + Math.sin(time * 0.9) * 0.2 : 0.85); p.visible = now.stars > 0.02; }); });
   world.sky = u; skylight(world, dome.material);
