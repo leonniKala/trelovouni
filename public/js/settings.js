@@ -3,13 +3,13 @@ import { LOOK_KEYS, cleanLook } from './shared/look.js';
 // Change a number here, reload the page, look at the mountain.
 
 // ------------------------------------------------------------ quality
-// pixels: most pixels per point of the screen. shadow: size of the shadow picture, 0 = none. samples: smooth edges (MSAA), 0 = a cheaper filter (FXAA).
+// pixels: most pixels per point of the screen. most: most pixels of the whole picture, bigger screens (4K) stretch it. shadow: size of the shadow picture, 0 = none. samples: smooth edges (MSAA), 0 = a cheaper filter (FXAA).
 // ao: points per pixel for the soft shade in corners, 0 = none. soft: soft distance. detail: small things (grass, moss, stones, knots).
 // mesh: how round small things are, 1 = as round as they are drawn. lamps: real lamps near the camera. gems: 'glass' | 'plain' crystals. fine: the finest grain on rock, ice and snow.
 export const QUALITY = {
-  high: { name: 'Υψηλή', pixels: 1.75, shadow: 2048, samples: 4, ao: 12, soft: true, detail: 1, mesh: 1, lamps: 3, gems: 'glass', fine: true, flakes: 500 },
-  medium: { name: 'Μεσαία', pixels: 1.25, shadow: 1536, samples: 4, ao: 8, soft: true, detail: 0.5, mesh: 0.72, lamps: 1, gems: 'glass', fine: true, flakes: 350 },
-  low: { name: 'Χαμηλή', pixels: 1, shadow: 1024, samples: 0, ao: 0, soft: false, detail: 0.15, mesh: 0.5, lamps: 0, gems: 'plain', fine: false, flakes: 200 },
+  high: { name: 'Υψηλή', pixels: 1.75, most: 2560 * 1440, shadow: 2048, samples: 2, ao: 12, soft: true, detail: 1, mesh: 1, lamps: 3, gems: 'glass', fine: true, flakes: 500 },
+  medium: { name: 'Μεσαία', pixels: 1.25, most: 2240 * 1260, shadow: 1536, samples: 2, ao: 8, soft: true, detail: 0.5, mesh: 0.72, lamps: 1, gems: 'glass', fine: true, flakes: 350 },
+  low: { name: 'Χαμηλή', pixels: 1, most: 1920 * 1080, shadow: 1024, samples: 0, ao: 0, soft: false, detail: 0.15, mesh: 0.5, lamps: 0, gems: 'plain', fine: false, flakes: 200 },
 };
 
 // ------------------------------------------------------------ time of the day

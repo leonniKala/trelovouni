@@ -11,7 +11,7 @@ export class Audience {
   others() { const { w, d } = this; const near = []; const far = []; for (const p of w.pawns.values()) { if (d.actors.has(p.id) || p.status.frozen || p.status.hug || w.party) continue; (p.root.position.distanceTo(w.cam.target) < 13 ? near : far).push(p); } return { near, far }; }
   side(pawn, at) { V.copy(at.isVector3 ? at : at.position || at.getWorldPosition(V)); pawn.who.root.worldToLocal(V); return V.x >= 0 ? 1 : -1; }
   act(pawn, mood, ms, at) {
-    const { d } = this; if (d.actors.has(pawn.id)) return; const n = (pawn.turnOf = (pawn.turnOf || 0) + 1); const { who } = pawn; clearTimeout(pawn.back); who.mood = mood; who.gaze = at || null; if (at) who.dir = this.side(pawn, at); this.busy.set(pawn.id, pawn);
+    const { d } = this; if (d.actors.has(pawn.id)) return; const n = (pawn.turnOf = (pawn.turnOf || 0) + 1); const { who } = pawn; clearTimeout(pawn.back); who.mood = mood; who.gaze = at || null; if (at && at !== 'camera') who.dir = this.side(pawn, at); this.busy.set(pawn.id, pawn);
     d.later(ms, () => { if (pawn.turnOf !== n || d.actors.has(pawn.id)) return; this.busy.delete(pawn.id); if (who.mood !== mood) return; who.gaze = null; d.w.rest(pawn); });
   }
   // Heads turn towards the place, one after the other.

@@ -22,6 +22,7 @@ import { anim } from './comedy/options.js';
 import { buildScenery, zoneOf, ZONES } from './scenery.js';
 import { lamps, shine, halo, lightHalos, bulb, SUNSET } from './looks.js';
 import { Post, studio } from './post.js';
+import { Crowd } from './crowd.js';
 import { QUALITY, LEVELS, CAMERA, MATERIAL, TUNED, chosen, startLevel, watch } from './settings.js';
 import { solidShape } from './cast/kit.js';
 
@@ -42,7 +43,7 @@ export class World {
   constructor(canvas, tags) {
     this.canvas = canvas; this.tagsEl = tags;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.level = startLevel(); const q = QUALITY[this.level]; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixels));
+    this.level = startLevel(); const q = QUALITY[this.level];
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.autoUpdate = false; // see tick()
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.autoClear = false; this.renderer.toneMapping = THREE.NeutralToneMapping; this.post = new Post(this.renderer, q);
@@ -66,8 +67,11 @@ export class World {
     await step(0.2, () => { this.icons = this.drawIcons(); });
     await step(0.5, () => buildScenery(this));
     await step(1, () => this.buildPath());
-    await step(1, () => this.warm()); this.renderer.setAnimationLoop(() => this.tick());
+    await step(1, () => { this.crowd = new Crowd(this.scene); this.warm(); }); this.renderer.setAnimationLoop((t) => this.frame(t));
   }
+  // 60 pictures a second while something happens, 30 while the players think. Fast screens (120, 144 Hz) do not get more than that either.
+  frame(t) { if (this.quiet()) this.calm = Math.min(60, (this.calm || 0) + 1); else this.calm = 0; if (t - (this.drawn ?? -99) < (this.calm > 40 ? 27 : 12.5)) return; this.drawn = t; this.tick(); }
+  quiet() { const e = (this.eye_ ??= V()); const moving = this.camera.position.distanceToSquared(e) > 1e-5; e.copy(this.camera.position); return this.cam.mode === 'menu' || !(this.tweens.size || this.party || this.cam.drag || this._director?.scene || moving); }
   // Everything that will be needed later is drawn once behind the loading picture, very small. Otherwise the first throw of every weapon would stutter.
   warm() {
     const box = new THREE.Group(); const kept = this.tickers.length; const trap = (type) => this.deco({ type, i: 0 }, new THREE.Group());
@@ -241,9 +245,9 @@ export class World {
     }
     this.marks.forEach((m) => { m.position.y = m.userData.y + Math.abs(Math.sin(now * 4)) * 0.4; m.rotation.y += dt * 2; });
     this._fx?.update(dt, this.camera, now);
-    this.moveCamera(real, now); this.placeTags(); const on = this.pawns.get(this.cam.focus);
+    this.moveCamera(real, now); this.crowd?.update(this.camera, this.warming, this.cam.mode === 'follow' && !!this.post?.useSoft); this.placeTags(); const on = this.pawns.get(this.cam.focus);
     if (this.spotlight) { const show = !!on && this.cam.mode !== 'menu'; if (show) { this.spotlight.visible = this.spot(on.pos, on).distanceTo(on.root.position) < 0.5; this.glowOn(on.pos); this.spotlight.material.color.setScalar(0.92 + Math.sin(now * 4) * 0.12); } else this.spotlight.visible = false; }
-    this.beat = !this.beat; if (this.beat && this.renderer.shadowMap) this.renderer.shadowMap.needsUpdate = true; // shadows are drawn anew in every second picture: nobody sees it, and it costs half
+    this.beat = !this.beat || this.calm > 40; if (this.beat && this.renderer.shadowMap) this.renderer.shadowMap.needsUpdate = true; // shadows are drawn anew in every second picture: nobody sees it, and it costs half
     this.renderer.clear(); if (this.post) { this.renderer.getDrawingBufferSize(SIZE); this.post.size(SIZE.x, SIZE.y); this.post.render(this.scene, this.camera, this.cam.mode !== 'follow'); } else this.renderer.render(this.scene, this.camera);
     if (this.tray.visible) {
       this.sparkles.forEach((o, i) => o.scale.setScalar(0.75 + Math.sin(now * 3 + i * 2) * 0.3));
@@ -254,10 +258,11 @@ export class World {
   }
   // Changes the quality while the game runs. The number of small plants changes the next time the page opens.
   setLevel(name) {
-    const q = QUALITY[name]; this.level = name; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixels)); this.post?.setLevel(q); const s = this.sun?.shadow; if (s && s.mapSize.x !== q.shadow) { s.mapSize.set(q.shadow, q.shadow); s.map?.dispose(); s.map = null; } this.resize();
+    const q = QUALITY[name]; this.level = name; this.post?.setLevel(q); const s = this.sun?.shadow; if (s && s.mapSize.x !== q.shadow) { s.mapSize.set(q.shadow, q.shadow); s.map?.dispose(); s.map = null; } this.resize();
   }
   // Slow device: one level down, and in the end no shadows. Only if the players left the choice to the game. Very long frames are a throttled window, not a slow device.
   adapt(delta) {
+    if (this.calm > 40) return; // slow on purpose
     this.slow = Math.max(0, (this.slow || 0) + (delta > (this.level === 'high' ? 0.026 : 0.042) && delta < 0.25 ? 1 : -0.5));
     if (this.slow < 90 || !this.post || chosen.quality !== 'auto') return; this.slow = 0; const next = LEVELS[LEVELS.indexOf(this.level) + 1];
     if (next) this.setLevel(next); else { this.post?.free(); this.post = null; this.renderer.shadowMap.enabled = false; this.scene.traverse((o) => { if (o.material) [o.material].flat().forEach((m) => { m.needsUpdate = true; }); }); }
@@ -265,7 +270,7 @@ export class World {
 
   // ------------------------------------------------------------ camera
   resize() {
-    const w = innerWidth; const h = innerHeight; this.renderer.setSize(w, h, false);
+    const w = innerWidth; const h = innerHeight; const q = QUALITY[this.level]; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixels, Math.sqrt(q.most / (w * h)))); this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     const small = w < 760; this.diceBox = { x: small ? 4 : 14, y: small ? 62 : 14, s: small ? 215 : Math.min(390, h * 0.48) };
   }
