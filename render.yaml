@@ -1,0 +1,12 @@
+# Render Blueprint: New > Blueprint > pick this repository.
+services:
+  - type: web
+    name: trelovouni
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/ping
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
