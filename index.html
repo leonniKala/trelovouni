@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2b1d3a">
+<meta name="description" content="Τρελοβούνι: πρωτοχρονιάτικο παιχνίδι με παγίδες, ιπτάμενες παντόφλες και έναν Γέτι.">
+<title>Τρελοβούνι</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M5 92 42 18l18 30 10-14 25 58z' fill='%234a5290'/><path d='M42 18 29 44l9 7 6-8 9 9 4-9z' fill='white'/></svg>">
+<link rel="preload" href="/fonts/comfortaa-greek-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/img/title.webp" as="image">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/cards.css">
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/jsm/"}}</script>
+</head>
+<body>
+<canvas id="scene" aria-label="Το βουνό του παιχνιδιού"></canvas>
+<div id="tags" aria-hidden="true"></div>
+
+<div id="loading" class="screen arty"><div class="art"><h1 class="unseen">Τρελοβούνι</h1><div class="artLoad"><p id="loadText">Φουσκώνουμε τον χιονάνθρωπο…</p><div class="loadbar"><i id="loadBar"></i></div></div></div></div>
+
+<main id="home" class="screen arty" hidden>
+  <div class="art"><h1 class="unseen">Τρελοβούνι</h1></div>
+  <div class="panel card home">
+    <div class="half">
+    <label for="name">Πώς σε λένε;</label>
+    <input id="name" maxlength="16" autocomplete="off" placeholder="Το όνομά σου">
+    <div id="chars" class="chars" role="radiogroup" aria-label="Χαρακτήρας"></div>
+    <p id="charLine" class="line"></p>
+    </div>
+    <div class="half">
+    <button id="solo" class="btn go">Παίξε με ρομπότ</button>
+    <div class="row">
+      <button id="create" class="btn alt">Φτιάξε δωμάτιο</button>
+      <form id="joinForm" class="join"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ΚΩΔ." aria-label="Κωδικός δωματίου"><button class="btn alt">Μπες</button></form>
+    </div>
+    <button id="tvBtn" class="btn alt">Αυτή η οθόνη είναι η τηλεόραση</button>
+    </div>
+    <div class="links">
+    <button id="modeBtn" class="link" hidden></button>
+    <a href="/plan.html" class="link" id="planLink">Διάλεξε πού κρύβονται παγίδες και όπλα</a>
+    <a href="/eikona.html" class="link" id="lookLink">Φτιάξε την εικόνα με sliders</a>
+    </div>
+  </div>
+</main>
+
+<section id="lobby" class="screen" hidden>
+  <div class="panel card lobby">
+    <p class="small">Κωδικός δωματίου (λατινικά γράμματα)</p>
+    <div class="codeRow"><strong id="roomCode">----</strong><button id="copy" class="btn alt">Αντιγραφή συνδέσμου</button></div>
+    <p id="address" class="small"></p>
+    <ul id="members"></ul>
+    <div class="row wrap">
+      <button id="addSeat" class="btn alt">+ Παίκτης σε αυτή τη συσκευή</button>
+      <button id="addBot" class="btn alt">+ Ρομπότ</button>
+    </div>
+    <button id="start" class="btn go">Ξεκινάμε!</button>
+    <p id="waitHost" class="line" hidden>Περιμένουμε τον αρχηγό του δωματίου να ξεκινήσει.</p>
+    <button id="leaveLobby" class="link">Έξοδος</button>
+  </div>
+</section>
+
+<div id="hud" hidden>
+  <aside id="players"></aside>
+  <div id="tools">
+    <button id="camBtn" class="tool" title="Όλο το βουνό" aria-label="Όλο το βουνό"><svg viewBox="0 0 24 24"><path d="M2 20 9 6l4 6 2.5-3.5L22 20z"/></svg></button>
+    <button id="menuBtn" class="tool" title="Ρυθμίσεις" aria-label="Ρυθμίσεις"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  </div>
+  <div id="dock"></div>
+</div>
+
+<div id="dialog" class="cover" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>
