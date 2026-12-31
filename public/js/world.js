@@ -177,7 +177,7 @@ export class World {
   }
 
   // ------------------------------------------------------------ characters
-  makePawn(p, index) {
+  makePawn(p, index, all = 6) {
     const def = CHARS[p.char]; const who = new Character(p.char); const { eyes } = who.def;
     const root = new THREE.Group(); const flip = new THREE.Group(); root.add(flip); flip.add(who.root);
     const ball = new THREE.Mesh(World.ball, C.mat('#ffffff')); ball.scale.setScalar(1.05); ball.position.y = 1; ball.visible = false; ball.castShadow = true; flip.add(ball);
@@ -186,7 +186,7 @@ export class World {
     const cream = new THREE.Group(); [[0, 0.02, 0.46], [-0.32, 0.16, 0.24], [0.3, -0.18, 0.26], [0.24, 0.26, 0.2], [-0.2, -0.28, 0.2]].forEach(([x, y, r], i) => C.part(cream, 'ball', i % 2 ? '#ff9fc4' : '#fff3f7', [x, y, 0], [r, r, 0.2])); C.part(cream, 'ball', '#e5333f', [0.05, 0.1, 0.24], [0.13, 0.13, 0.13]); cream.position.set(0, eyes.y - 0.05, eyes.z + 0.2); cream.visible = false; who.body.add(cream);
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.setProperty('--c', def.color);
     const nm = document.createElement('b'); nm.textContent = p.name; tag.append(nm); this.tagsEl.append(tag);
-    const an = (index / 6) * Math.PI * 2;
+    const an = (index / Math.max(6, all)) * Math.PI * 2;
     const pawn = { id: p.id, char: p.char, root, flip, who, ball, cube, hug, cream, tag, color: def.color, pos: 0, status: {}, offset: [Math.cos(an) * 0.6, Math.sin(an) * 0.42] };
     const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.2), World.blob ??= World.shade()); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; root.add(blob); pawn.blob = blob;
     this.scene.add(root); return pawn;
@@ -203,7 +203,7 @@ export class World {
   }
   reset(state) {
     this.drop(); this.fx.amount = { high: 1, medium: 0.75 }[this.level] || (this.level === 'low' ? 0.5 : 1);
-    state.players.forEach((p, i) => this.pawns.set(p.id, this.makePawn(p, i)));
+    state.players.forEach((p, i) => this.pawns.set(p.id, this.makePawn(p, i, state.players.length)));
     this.cam.mode = 'follow'; this.sync(state);
   }
   drop() {

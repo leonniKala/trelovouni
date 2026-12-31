@@ -6,7 +6,7 @@ export const BACKFIRE = 0.5; // chance that a weapon hits the one who used it
 export const LUCKY = 0.25; // chance that a trap turns out well
 export const luckOf = (trap) => (trap === 'catapult' ? 0.5 : LUCKY); // the catapult throws both ways equally often
 export const MAX_LOSS = 12; // nobody is sent further back than this in one go, whatever happens to them
-export const MAX_PLAYERS = 6;
+export const MAX_PLAYERS = 7; // as many as the characters
 export const FREE_ROLL = 5; // a die this high breaks the ice
 
 // Tiles with a question mark hide a trap or a weapon; nobody sees which until somebody stands on it.

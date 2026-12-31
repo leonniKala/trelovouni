@@ -4,7 +4,7 @@ import { Game, GameError } from './game.js';
 import { CHARS, MAX_PLAYERS, duration } from '../public/js/shared/data.js';
 
 const LETTERS = 'ABCDEFGHKMNPRSTXYZ';
-const BOT_NAMES = ['Ρομπότ Τάκης', 'Ρομπότ Σούλα', 'Ρομπότ Μπάμπης', 'Ρομπότ Κική', 'Ρομπότ Λάκης', 'Ρομπότ Φρόσω'];
+const BOT_NAMES = ['Ρομπότ Τάκης', 'Ρομπότ Σούλα', 'Ρομπότ Μπάμπης', 'Ρομπότ Κική', 'Ρομπότ Λάκης', 'Ρομπότ Φρόσω', 'Ρομπότ Μήτσος'];
 const uid = () => crypto.randomBytes(6).toString('hex');
 
 export class Rooms {
