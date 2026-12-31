@@ -1,74 +1,83 @@
-// WeaponBackfireController: the weapon changes its mind. Nothing on the screen gives it away before the course changes.
-// The order: sly throw, the target gets away, a party that comes too early, the blow from the side that explains the way (x.from), the flight at once, and then the joke (gags.js).
+// WeaponBackfireController: the weapon comes back, and everybody sees why: it is caught and thrown back, kicked back, or turns round in the air.
+// The order: sly throw, the thrower celebrates without looking, the other one sends it back, the blow from the side that explains the way (x.from), the flight at once, and then the joke (gags.js).
 import * as THREE from 'three';
 import * as P from '../props.js';
 import * as G from '../gadgets.js';
 import { V, ease } from './director.js';
-import { pressBall, trail, dodge, shamed } from './stuff.js';
+import { pressBall, trail, dodge, shamed, olive, pepperoni, FLAKES } from './stuff.js';
 import { CREAM, blast, sparks, sprout, ride, puncher, butt } from './weapons.js';
 import * as J from './gags.js';
-const { sin: S, cos: C, PI, abs } = Math; const three = (f) => [f, f, f];
+const { sin: S, cos: C, PI, abs, random } = Math; const three = (f) => [f, f, f];
 const sideOf = (x) => Math.sign(x.foe.pos - x.p.pos) || 1;
 
-// Over the target and away.
-async function miss(x, m, spin, high = 1.8) { const { foe } = x; const s = sideOf(x); let low = false; await x.cross(m, foe, { ms: 760, high, to: x.side(foe, s * 3.5, 2.4, -0.3), spin: (k) => { spin(k); if (k > 0.5 && !low) { low = true; dodge(x, foe, x.pick('duck', 'jump', 'duck'), 320); } } }); m.visible = false; }
-// The thrower is already celebrating.
-async function tooEarly(x, ms = 460) { const { p, foe } = x; x.mood(foe, 'relief', { gaze: null }); x.shot(p, { dist: 7, cut: !x.close(p, foe), fast: 9 }); x.turn(p, 0, 120); x.playPrematureCelebration(p); await x.wait(ms); }
-// And there it is again.
-async function home(x, m, { spin, up = 2.4, ms = 420, to } = {}) { const { p } = x; await tooEarly(x); m.visible = true; x.sfx('whistleDown', { rate: 1.7 }); x.look(p, m); await x.comeBack(m, { s: x.from, from: 6, up, ms, high: 0.5, spin, to: to || (() => x.cheek(p)) }); }
+// It arrives, and the other one simply catches it. The thrower has already turned to the camera and celebrates: that is why nobody warns it.
+async function caught(x, m, spin, { high = 2, mood = 'sly' } = {}) { const { p, foe } = x; await x.cross(m, foe, { ms: 720, high, to: () => x.hands(foe), spin }); x.sfx('pop'); x.boing(foe, -5); proud(x); x.mood(foe, mood, { gaze: m }); }
+const proud = (x) => { x.turn(x.p, 0, 200); x.playPrematureCelebration(x.p); };
+// The other one throws it back.
+async function hurl(x, m, up = 0) { const { p, foe } = x; x.mood(foe, 'coil', { gaze: p }); x.sfx('stretch', { rate: 0.8 }); const a = m.position.clone(); await x.tween(260, (k) => { m.position.lerpVectors(a, x.body(foe, -0.7, 2 + up, -0.6), k); foe.who.flat = 1 - 0.14 * k; }); foe.who.flat = 1; x.mood(foe, 'hurl', { gaze: null }); x.sfx('whoosh'); x.boing(foe, 5); if (!x.calm) foe.who.whip(sideOf(x) * 6, 4); }
+// Where it turns round when it had to fly over the head: in the air like a boomerang, or straight down in front of the feet.
+const turnAt = (x) => x.side(x.p, x.from * 2.6, 3.1); const above = (x, s = 1.5, front = 0.2) => x.side(x.p, x.from * s, 3.6, front);
 const wow = async (x) => { x.mood(x.p, 'realize', { gaze: 'camera' }); await x.peak(300); };
 
+// Caught, made much bigger with fresh snow, and thrown back. Over the head it lands higher up on the path and rolls down again.
 async function snowball(x) {
-  const { p } = x; const m = await pressBall(x); await x.swing(m, { ms: 260 }); await miss(x, m, (k) => { m.rotation.x = k * 12; trail(x, m); }); const size = x.pick(3.2, 2.8, 2.2); m.scale.setScalar(size); x.sfx('roll');
-  await home(x, m, { up: x.pick(3.4, 1, 2), ms: x.pick(430, 560, 430), to: () => x.cheek(p, 0.9), spin: (k) => { m.rotation.z = x.away * k * -9; trail(x, m); } }); // out of the sky, or rolling along the path
-  x.drop(m); x.sfx('splat'); x.sfx('bang', { vol: 0.4 }); x.blow(p, { n: 30, colors: ['#ffffff', '#dfe8ff'], size: 2.2 }); x.snow(x.on(p, 0.8), 60); x.puff(x.home(p), 14); const suit = J.inSnow(x, p);
+  const { p, foe } = x; const m = await pressBall(x); await x.swing(m, { ms: 260 }); const spin = (k) => { m.rotation.x = k * 12; trail(x, m); }; await caught(x, m, spin); const size = x.pick(2.6, 2.2, 1.9); await x.peak(180);
+  x.mood(foe, 'knead', { gaze: m }); x.sfx('crunch'); await x.tween(640, (k) => { const q = abs(S(k * PI * 3)); const s = 0.95 + (size - 0.95) * k; m.scale.set(s * (1 + q * 0.1), s * (1 - q * 0.12), s); m.position.copy(x.body(foe, 0, 1.15 + k * (0.9 + size * 0.45), 0.85 * (1 - k * 0.6))); m.rotation.y = k * 5; if (random() < 0.5) x.burst(m.position, FLAKES); }); x.sfx('crunch', { rate: 0.8 }); m.scale.setScalar(size); await hurl(x, m, size * 0.45);
+  await x.sendBack(m, () => x.cheek(p, 0.9), { high: 2.4, spin: (k) => { m.rotation.z = x.away * k * -9; trail(x, m); }, over: x.side(p, x.from * 3.4, size * 0.3), last: 560, landed: () => { x.sfx('bump'); x.sfx('roll'); x.puff(m.position, 10); x.shake(0.08); } });
+  x.drop(m); x.sfx('splat'); x.sfx('bang', { vol: 0.4 }); x.blow(p, { n: 30, colors: ['#ffffff', '#dfe8ff'], size: 2.2, stop: 75, press: 0.8, knock: 1.2 }); x.pieces(p, { n: 10, size: 0.21 }); x.snow(x.on(p, 0.8), 60); x.puff(x.home(p), 14); const suit = J.inSnow(x, p);
   return (to) => shamed(x, to, { land: x.pick('pancake', 'roll', 'bottom'), high: 2, flips: x.pick(1, 2, -1), gag: () => J.snowman(x, p, suit) });
 }
 
+// A slipper is a boomerang: past the target, round, and home again.
 async function slipper(x) {
-  const { p } = x; const m = P.slipper(); await x.show(m, { size: 0.95, mood: 'strict', rot: [0.4, 0.4, 0], ms: 340 }); await x.swing(m, { ms: 240 }); const spin = (k) => m.rotation.set(0.2, k * 26, 0.25); await miss(x, m, spin, 1.4); await home(x, m, { spin, up: 1.7 }); x.sfx('slap'); x.sfx('bang', { vol: 0.3 }); x.blow(p, { size: 1.6 }); m.visible = false;
+  const { p, foe } = x; const s = sideOf(x); const m = P.slipper(); await x.show(m, { size: 0.95, mood: 'strict', rot: [0.4, 0.4, 0], ms: 340 }); await x.swing(m, { ms: 240 }); const spin = (k) => m.rotation.set(0.2, k * 26, 0.25); let low = false;
+  await x.cross(m, foe, { ms: 760, high: 1.4, to: x.side(foe, s * 2.6, 2.4, -0.2), spin: (k) => { spin(k); if (k > 0.5 && !low) { low = true; dodge(x, foe, x.pick('duck', 'jump', 'duck'), 320); } } }); proud(x); x.shot(foe, { dist: 9.5, fast: 7 }); x.look(foe, m); x.sfx('whoosh', { rate: 0.8 });
+  const loop = new THREE.CubicBezierCurve3(m.position.clone(), x.side(foe, s * 5.4, 3, -0.2), x.side(foe, s * 5, 3, 1.9), x.side(foe, s * 1.2, 2.7, 1.1)); await x.tween(560, (k) => { loop.getPoint(k, m.position); spin(1 + k); }, ease.lin);
+  await x.sendBack(m, () => x.cheek(p), { high: 1, spin, over: turnAt(x) }); x.sfx('slap'); x.sfx('bang', { vol: 0.3 }); x.blow(p, { size: 1.6, stop: 95, press: 0.9, knock: 1.4 }); J.sting(x, p); m.visible = false;
   return (to) => shamed(x, to, { land: x.pick('belly', 'bottom', 'pancake'), high: 1.8, flips: 1, ms: 850, crown: m, gag: () => (x.v === 1 ? J.scolded(x, p, m) : J.kicked(x, p, m)) });
 }
 
-// The present is sent back, unopened.
+// The present is kicked back, unopened.
 async function glove(x) {
   const { p, foe } = x; const s = sideOf(x); const h = x.from; const box = P.gift('#1f6fe0'); const punch = puncher(x); x.shot(p, { dist: 6.6 }); x.audience.watch(p.root); x.mood(p, 'offer', { gaze: foe }); x.sfx('innocent'); x.add(box, x.hands(p), 0.35); await x.tween(300, () => box.position.copy(x.hands(p)));
-  await x.cross(box, foe, { ms: 650, high: 2.6, to: x.side(foe, -s * 1.35, 0, 0.25), spin: (k) => { box.scale.setScalar(0.35 + k * 0.6); box.rotation.y = k * 6; } }); box.rotation.y = 0; x.sfx('ding'); x.shot(foe, { dist: 6.6 }); x.turn(foe, -s * 0.7, 160); x.mood(foe, x.pick('peek', 'inspect', 'shrug'), { gaze: box }); await x.wait(380); x.mood(foe, 'boot', { gaze: box }); await x.wait(220); x.sfx('bump'); const a = box.position.clone(); await x.tween(260, (k) => { box.position.copy(a); box.position.y += k * 6; box.rotation.z = k * 5; }, ease.in); box.rotation.z = 0;
-  await tooEarly(x, 380); x.sfx('whistleDown', { rate: 1.6 }); await x.comeBack(box, { s: h, from: 4, up: 4, ms: 360, high: 0, to: () => x.side(p, h * 1.5, 0, 0.2), spin: (k) => { box.rotation.y = k * 7; } }); box.rotation.y = 0; x.sfx('bump'); x.puff(box.position, 6); x.party?.cut?.(); x.mood(p, 'realize', { gaze: box }); await x.peak(180); await punch(box, p);
-  return (to) => shamed(x, to, { land: x.pick('pancake', 'belly', 'head'), turn: x.pick(3, 0, 2), flips: x.pick(0, 2, 1), high: 2.4, gag: async () => { await wow(x); await x.pick(J.bump, J.stagger, J.casual)(x, p); } });
+  await x.cross(box, foe, { ms: 650, high: 2.6, to: x.side(foe, -s * 1.35, 0, 0.25), spin: (k) => { box.scale.setScalar(0.35 + k * 0.6); box.rotation.y = k * 6; } }); box.rotation.y = 0; x.sfx('ding'); proud(x); x.shot(foe, { dist: 6.6 }); x.turn(foe, -s * 0.7, 160); x.mood(foe, x.pick('peek', 'inspect', 'shrug'), { gaze: box }); await x.wait(380); x.mood(foe, 'boot', { gaze: box }); await x.wait(220); x.sfx('bump'); x.puff(box.position, 5);
+  await x.sendBack(box, () => x.side(p, h * 1.5, 0, 0.2), { high: 3, spin: (k) => { box.rotation.set(0, k * PI * 2, k * PI * 4); }, over: above(x), last: 240 }); box.rotation.set(0, 0, 0); x.sfx('bump'); x.puff(box.position, 6); x.party?.cut?.(); x.mood(p, 'realize', { gaze: box }); await x.peak(180); await punch(box, p);
+  return (to) => shamed(x, to, { land: x.pick('pancake', 'belly', 'head'), turn: x.pick(3, 0, 2), flips: x.pick(0, 2, 1), high: 2.4, gag: async () => { await wow(x); await x.pick(J.bump, J.intact, J.casual)(x, p); } });
 }
 
+// It looks delicious. But revenge is sweeter.
 async function cake(x) {
-  const { p } = x; const m = P.cake(); await x.show(m, { size: 0.95, over: false, mood: 'offer', ms: 340 }); x.sfx('choir', { vol: 0.6 }); await x.swing(m, { ms: 260 }); m.scale.setScalar(0.95); const spin = (k) => { m.rotation.y = k * 12; }; await miss(x, m, spin, 2.2); await home(x, m, { spin, up: x.pick(1.7, 3.6, 2.4) });
-  x.drop(m); x.sfx('splat'); x.blow(p, { n: 26, colors: ['#fff3f7', '#ff9fc4', '#d9101f'], size: 1.7 }); x.burst(x.cheek(p), CREAM); J.inCream(x, p); J.inSnow(x, p);
+  const { p, foe } = x; const m = P.cake(); await x.show(m, { size: 0.95, over: false, mood: 'offer', ms: 340 }); x.sfx('choir', { vol: 0.6 }); await x.swing(m, { ms: 260 }); m.scale.setScalar(0.95); const spin = (k) => { m.rotation.y = k * 12; }; await caught(x, m, spin, { mood: 'yum' }); await x.tween(420, () => m.position.copy(x.hands(foe))); x.mood(foe, 'sly', { gaze: p }); await x.peak(220); await hurl(x, m); await x.sendBack(m, () => x.cheek(p), { high: x.pick(1.7, 2.6, 2.2), spin, over: turnAt(x) });
+  x.drop(m); x.sfx('splat'); x.blow(p, { n: 26, colors: ['#fff3f7', '#ff9fc4', '#d9101f'], size: 1.7, stop: 55, press: 0.5 }); x.pieces(p, { n: 7, colors: ['#fff3f7', '#ff9fc4', '#e9b872'], size: 0.13 }); x.burst(x.cheek(p), CREAM); J.inCream(x, p);
   return (to) => shamed(x, to, { land: x.pick('bottom', 'pancake', 'roll'), high: 2, flips: 1, gag: () => J.dessert(x, p, x.v !== 1) });
 }
 
 // Like a hot potato: caught, and sent back with thanks.
 async function cracker(x) {
   const { p, foe } = x; const h = x.from; const m = P.cracker(); await x.show(m, { size: 1.1, mood: 'sly', ms: 340 }); await x.swing(m, { ms: 260 }); const spin = (k) => { m.rotation.x = k * 12; sparks(x, m); };
-  await x.cross(m, foe, { ms: 700, high: 2.4, to: () => x.hands(foe), spin }); m.rotation.set(0, 0, 0.1); x.sfx('pop'); x.boing(foe, -4); x.playSurprise(foe, m); x.sfx('fuse'); await x.tween(280, () => { m.position.copy(x.hands(foe)); sparks(x, m); }); x.mood(foe, 'hurl'); x.sfx('whoosh', { rate: 1.3 }); const a = m.position.clone(); const out = x.side(foe, -sideOf(x) * 3, 3.4); await x.tween(260, (k) => { m.position.lerpVectors(a, out, k); spin(k); }); m.visible = false;
-  await tooEarly(x, 340); m.visible = true; await x.comeBack(m, { s: h, from: 5, up: 3, ms: 360, high: 0.4, spin, to: () => x.side(p, h * 0.9, 0.42, 0.25) }); m.rotation.set(0, 0, 0.15); x.sfx('plop'); x.party?.cut?.(); x.mood(p, 'deadpan', { gaze: m }); x.sfx('fuse'); await x.tween(360, () => sparks(x, m)); const at = m.position.clone(); x.drop(m); blast(x, at, p);
+  await x.cross(m, foe, { ms: 700, high: 2.4, to: () => x.hands(foe), spin }); m.rotation.set(0, 0, 0.1); x.sfx('pop'); proud(x); x.boing(foe, -4); x.playSurprise(foe, m); x.sfx('fuse'); await x.tween(280, () => { m.position.copy(x.hands(foe)); sparks(x, m); }); await hurl(x, m);
+  await x.sendBack(m, () => x.side(p, h * 0.9, 0.42, 0.25), { high: 2.6, spin, over: above(x, 0.9, 0.25), last: 240 }); m.rotation.set(0, 0, 0.15); x.sfx('plop'); x.party?.cut?.(); x.mood(p, 'deadpan', { gaze: m }); x.sfx('fuse'); await x.tween(360, () => sparks(x, m)); const at = m.position.clone(); x.drop(m); blast(x, at, p);
   return (to) => shamed(x, to, { land: x.pick('pancake', 'head', 'bottom'), high: 3, flips: 2, smoke: true, gag: () => J.sooty(x, p) });
 }
 
-// The clown looks at the target. No. Not this one.
+// The clown looks at the target, shakes its head and hops back by itself.
 async function clown(x) {
   const { p, foe } = x; const s = sideOf(x); const h = x.from; const box = G.clownBox(); const u = box.userData; await x.show(box, { size: 0.55, over: false, mood: 'offer', ms: 340 }); await x.cross(box, foe, { ms: 700, high: 2.4, to: x.side(foe, -s * 1.5, 0, 0.1), spin: (k) => box.scale.setScalar(0.55 + k * 0.5) }); x.sfx('bump'); x.puff(box.position, 6); const r = x.view(foe) + s * 0.7; box.rotation.y = r; x.shot(x.side(foe, -s * 0.7, 0.3), { dist: 6.8 }); x.turn(foe, -s * 0.7, 160);
-  x.mood(foe, 'fear', { gaze: box }); x.sfx('pop'); await x.w.tween(160, (k) => { u.open(k); u.out(k * 1.35); }, ease.back); x.sfx('tick'); await x.tween(460, (k) => { box.rotation.y = r + S(k * PI * 4) * 0.35; u.lean(0.2); }); await x.tween(160, (k) => { u.out(1.35 * (1 - k)); u.lean(0.2 * (1 - k)); u.open(1 - k); }); x.sfx('hop'); const a = box.position.clone(); await x.tween(260, (k) => { box.position.lerpVectors(a, x.side(foe, -s * 4, 3), k); });
-  await tooEarly(x, 380); box.rotation.y = x.view(p) - h * 0.9; await x.comeBack(box, { s: h, from: 5, up: 3, ms: 360, high: 0.6, to: () => x.side(p, h * 1.5, 0, 0.1) }); x.sfx('bump'); x.puff(box.position, 6); x.party?.cut?.(); x.turn(p, h * 0.6, 120); x.mood(p, 'realize', { gaze: box }); await x.peak(200); await butt(x, box, p);
+  proud(x); x.mood(foe, 'fear', { gaze: box }); x.sfx('pop'); await x.w.tween(160, (k) => { u.open(k); u.out(k * 1.35); }, ease.back); x.sfx('tick'); await x.tween(460, (k) => { box.rotation.y = r + S(k * PI * 4) * 0.35; u.lean(0.2); }); await x.tween(160, (k) => { u.out(1.35 * (1 - k)); u.lean(0.2 * (1 - k)); u.open(1 - k); }); x.sfx('hop'); x.sfx('boing'); x.puff(box.position, 6); const r1 = box.rotation.y; const r2 = x.view(p) - h * 0.9;
+  await x.sendBack(box, () => x.side(p, h * 1.5, 0, 0.1), { high: 3, spin: (k) => { box.rotation.y = r1 + (r2 - r1) * k; }, over: above(x, 1.5, 0.1), last: 240 }); box.rotation.y = r2; x.sfx('bump'); x.puff(box.position, 6); x.party?.cut?.(); x.turn(p, h * 0.6, 120); x.mood(p, 'realize', { gaze: box }); await x.peak(200); await butt(x, box, p);
   return (to) => shamed(x, to, { land: x.pick('head', 'bottom', 'pancake'), high: 2.6, flips: x.pick(2, 1, -2), gag: () => J.honk(x, p) });
 }
 
-// The peel comes home. The event of the slip that follows belongs to this scene (world.slip).
+// The peel is kicked back, under the feet of the one who dances. The event of the slip that follows belongs to this scene (world.slip).
 async function banana(x) {
-  const { p, foe } = x; x.peel = true; const m = P.banana(); const s = sideOf(x); await x.show(m, { size: 1.1, mood: 'sly', ms: 340 }); await x.swing(m, { ms: 260 }); await x.cross(m, foe, { ms: 700, high: 2, to: x.side(foe, -s * 1.1, 0, 0.35), spin: (k) => { m.rotation.x = k * PI * 4; } }); m.rotation.set(0, 0, 0); m.scale.setScalar(1.3); x.sfx('squish'); x.shot(foe, { dist: 6.6 }); x.mood(foe, 'boot', { gaze: m }); await x.wait(260); x.sfx('slip'); const a = m.position.clone(); await x.tween(300, (k) => { m.position.lerpVectors(a, x.side(foe, -s * 5.5, 0, 0.4), k); m.rotation.y = k * 7; }, ease.in); m.visible = false;
-  await tooEarly(x, 380); m.visible = true; x.sfx('slip', { rate: 0.8 }); await x.comeBack(m, { s: x.from, from: 5, up: 0, ms: 420, high: 0, curve: ease.lin, spin: (k) => { m.rotation.y = -k * 9; }, to: () => x.side(p, x.from * 0.1, 0, 0.1) }); x.party?.cut?.(); x.sfx('squish'); x.sfx('slip', { rate: 1.3 }); m.visible = false; x.stars(x.home(p), 8); x.boing(p, 8); x.voice(p, 'oh');
-  return (to) => shamed(x, to, { land: x.pick('bottom', 'pancake', 'belly'), high: 2.2, flips: -1, crown: m, gag: async () => { await wow(x); if (x.v === 1) await J.casual(x, p); else await J.stagger(x, p); x.mood(foe, 'bow', { gaze: 'camera' }); } });
+  const { p, foe } = x; x.peel = true; const m = P.banana(); const s = sideOf(x); await x.show(m, { size: 1.1, mood: 'sly', ms: 340 }); await x.swing(m, { ms: 260 }); await x.cross(m, foe, { ms: 700, high: 2, to: x.side(foe, -s * 1.1, 0, 0.35), spin: (k) => { m.rotation.x = k * PI * 4; } }); m.rotation.set(0, 0, 0); m.scale.setScalar(1.3); x.sfx('squish'); proud(x); x.shot(foe, { dist: 6.6 }); x.mood(foe, 'boot', { gaze: m }); await x.wait(260); x.sfx('bump');
+  await x.sendBack(m, () => x.side(p, x.from * 0.1, 0, 0.1), { high: 2, spin: (k) => { m.rotation.set(k * PI * 4, k * 5, 0); } }); m.rotation.set(0, 0, 0); x.party?.cut?.(); x.sfx('squish'); x.sfx('slip', { rate: 1.3 }); m.visible = false; x.stars(x.home(p), 8); x.boing(p, 8); x.jolt(p, -1.2); x.playHatBounce(p); x.voice(p, 'oh');
+  return (to) => shamed(x, to, { land: x.pick('bottom', 'pancake', 'belly'), high: 2.2, flips: -1, crown: m, gag: async () => { await wow(x); if (x.v === 1) await J.casual(x, p); else await J.intact(x, p); x.mood(foe, 'bow', { gaze: 'camera' }); } });
 }
 
+// Twirled on a finger like a real pizza baker, and back it goes.
 async function pizza(x) {
-  const { p } = x; const m = P.pizza(false); await x.show(m, { size: 0.85, mood: 'proud', rot: [0.25, 0, 0], ms: 340 }); await x.swing(m, { ms: 260 }); const spin = (k) => { m.rotation.set(0.2, k * 26, 0); }; await miss(x, m, spin, 1.6); await home(x, m, { spin, up: x.pick(3, 1.7, 2.4) }); x.sfx('splat'); x.blow(p, { n: 24, colors: ['#ffd35c', '#d8382f', '#2f8f46'], size: 1.7 }); J.onHead(x, p, m, false);
+  const { p, foe } = x; const m = P.pizza(false); await x.show(m, { size: 0.85, mood: 'proud', rot: [0.25, 0, 0], ms: 340 }); await x.swing(m, { ms: 260 }); const spin = (k) => { m.rotation.set(0.2, k * 26, 0); }; await caught(x, m, spin, { mood: 'yum' }); x.sfx('sniff'); await x.tween(520, (k) => { m.position.copy(x.body(foe, -0.5, 1.15 + k * 1.5, 0.6)); m.rotation.set(-0.9 * k + 0.2 * (1 - k), k * 14, 0); }); x.mood(foe, 'sly', { gaze: p }); await hurl(x, m, 0.3); await x.sendBack(m, () => x.cheek(p), { high: 1.6, spin, over: turnAt(x) }); x.sfx('splat'); x.blow(p, { n: 24, colors: ['#ffd35c', '#d8382f', '#2f8f46'], size: 1.7, stop: 55, press: 0.45 }); x.pieces(p, { n: 5, make: (i) => (i % 2 ? olive() : pepperoni()) }); J.onHead(x, p, m, false);
   return (to) => shamed(x, to, { land: x.pick('roll', 'pancake', 'bottom'), high: 2, flips: 1, gag: () => (x.v === 2 ? J.cheesy(x, p, m, false) : J.melted(x, p, m)) });
 }
 

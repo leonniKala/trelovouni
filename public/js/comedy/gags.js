@@ -17,14 +17,18 @@ export async function snowman(x, p, suit) {
   x.drop(suit); x.drop(nose); x.snow(x.eyes(p), 40);
 }
 // Cream in the face: tastes it, and it is rather good. Or a candle comes down as well, and is blown out.
-export const inCream = (x, p) => creamMask(x, p);
+export const inCream = (x, p) => { const g = creamMask(x, p); slide(x, g.children, 0.3); return g; };
+// Whatever sticks to a face does not stay where it is: it creeps down, every piece at its own pace, and gets longer.
+function slide(x, list, way, ms = 5200) { const from = list.map((o) => [o.position.y, o.scale.y, 0.45 + abs(S(o.position.x * 9 + o.position.y * 5)) * 0.9]); x.tween(ms, (k) => list.forEach((o, i) => { const [y, s, q] = from[i]; const c = min(1, k * (0.7 + q * 0.4)); o.position.y = y - way * q * c; o.scale.y = s * (1 + 0.3 * q * S(c * PI)); }), ease.lin); }
+// A slap leaves a red cheek. It throbs for a while.
+let CHEEK = null; export function sting(x, p) { const { y, z, gap } = p.who.def.eyes; const m = (CHEEK ??= P.baked((g) => P.part(g, 'ball', '#ff4d55', [0, 0, 0], [0.2, 0.17, 0.07]))).clone(); x.wear(p, m, [x.from * (gap + 0.2), y - 0.36, z + 0.02], 1, [0, x.from * 0.55, 0]); x.w.tween(4200, (k) => m.scale.setScalar(max(0.01, (1 + S(k * 70) * 0.16) * min(1, (1 - k) * 5))), ease.lin); }
 export async function dessert(x, p, party = x.v === 2) {
   x.mood(p, 'deadpan', { gaze: 'camera' }); await x.peak(330);
   if (party) { const c = candle(); const [a, b, d] = top(p); x.wear(p, c, [a, b + 2.4, d], 1.4); await x.tween(300, (k) => { c.position.y = b + 2.4 * (1 - k); }, ease.in); x.sfx('plop'); x.boing(p, -4); await x.peak(260); x.sfx('clap', { vol: 0.6 }); x.mood(p, 'blow', { gaze: null }); x.sfx('blow'); await x.wait(420); x.puff(x.crown(p), 4); x.sfx('sigh'); return; }
   x.mood(p, 'taste', { gaze: null }); x.sfx('lick'); await x.wait(520); x.mood(p, 'yum'); x.sfx('ding'); await x.wait(420);
 }
 // The pizza sits on the head: pulls, the cheese gets longer and longer, and wins.
-export function onHead(x, p, m, face) { const e = p.who.def.eyes; x.stick(p, m); if (face) { m.position.set(0, e.y - 0.1, e.z + 0.12); m.rotation.set(PI / 2, 0, 0); } else { m.position.copy(p.who.body.worldToLocal(x.crown(p))); m.rotation.set(0.12, 0, 0); for (const s of [-1, 1]) x.wear(p, pepperoni(), [s * e.gap, e.y, e.z + 0.17], 1); } }
+export function onHead(x, p, m, face) { const e = p.who.def.eyes; x.stick(p, m); if (face) { m.position.set(0, e.y - 0.1, e.z + 0.12); m.rotation.set(PI / 2, 0, 0); } else { m.position.copy(p.who.body.worldToLocal(x.crown(p))); m.rotation.set(0.12, 0, 0); slide(x, [-1, 1].map((s) => x.wear(p, pepperoni(), [s * e.gap, e.y, e.z + 0.17], 1)), 0.34, 3600); } }
 export async function cheesy(x, p, m, face) {
   const e = p.who.def.eyes; const cheese = new Cheese(x, 5); const home = m.position.clone(); const far = (d) => (face ? V(0, 0, d) : V(0, d, d * 0.15)); const show = (low) => cheese.set(x.body(p, m.position.x, m.position.y, m.position.z), x.body(p, 0, home.y - low, home.z), 0.36);
   const pull = async (d, ms) => { x.mood(p, 'tug', { gaze: null }); x.sfx('rubber', { rate: 800 / ms }); await x.tween(ms, (k) => { m.position.copy(home).addScaledVector(far(d), k); show(face ? 0 : 0.35); }, ease.out); };
@@ -56,8 +60,8 @@ export async function sooty(x, p) {
   x.mood(p, 'dazed', { gaze: 'camera' }); x.playHatBounce(p); for (let i = 0; i < 2; i++) x.burst(x.on(p, 0.9), { n: 8, colors: ['#5b5460', '#77707e'], fade: true, size: 0.45, speed: 1.3, g: -0.4, life: 1.2 }); await x.peak(360); x.mood(p, 'blow', { gaze: null }); x.sfx('blow'); x.burst(x.eyes(p, 0.5).add(V(0, -0.25, 0)), { n: 7, colors: ['#5b5460', '#8d8798'], fade: true, size: 0.17, speed: 1.2, g: -1, life: 1 }); await x.wait(420);
   if (x.v === 1) { x.mood(p, 'dust', { gaze: 'camera' }); await x.wait(420); } else if (x.v === 2) await sneeze(x, p);
 }
-// Cannot find the ground: a few steps to the left, a few to the right.
-export async function stagger(x, p) { x.playDizzy(p); const v = x.view(p); await x.tween(1000, (k) => { p.root.position.copy(x.side(p, S(k * PI * 2) * 0.45, 0, abs(S(k * PI * 2)) * 0.12)); p.root.rotation.y = v + C(k * PI * 2) * 0.5; p.flip.rotation.z = S(k * PI * 4) * 0.2; }, ease.lin); p.flip.rotation.z = 0; p.root.position.copy(x.home(p)); p.root.rotation.y = v; }
+// Is everything still there? Pats itself down, and is very relieved.
+export async function intact(x, p) { x.boing(p, 6); x.mood(p, 'search', { gaze: null }); x.playHatBounce(p); await x.wait(620); x.playRelief(p); await x.wait(420); }
 // A bump grows on the head. Pushed back in, it grows again, bigger.
 export async function bump(x, p) {
   const n = lump(); x.wear(p, n, top(p), 0.01); x.mood(p, 'lookup', { gaze: null }); x.sfx('stretch', { rate: 1.3 }); await x.tween(420, (k) => n.scale.setScalar(max(0.01, 0.9 * k)), ease.back); await x.peak(200); x.mood(p, 'hatgrip'); x.sfx('press', { rate: 1.4 }); await x.tween(200, (k) => n.scale.setScalar(max(0.01, 0.9 * (1 - k)))); x.mood(p, 'smile', { gaze: 'camera' }); await x.peak(330); x.sfx('boing', { vol: 0.6 }); x.boing(p, 5); x.mood(p, 'surprise', { gaze: 'camera' }); await x.tween(260, (k) => n.scale.setScalar(max(0.01, 1.5 * k)), ease.back); await x.peak(260);

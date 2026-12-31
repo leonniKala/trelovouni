@@ -2,7 +2,7 @@
 // A real lamp costs a lot on every point of the screen, so three.js gets only a few of them (see lightHalos in looks.js). These lanterns never move:
 // their places are written into the shader of every material, and only what is near them does the sum.
 import * as THREE from 'three';
-import { LEGS, TUNNELS, along, beside, railing } from './shared/path.js';
+import { LAST, LEGS, TOPS, TUNNELS, along, beside, railing } from './shared/path.js';
 
 const { bridges, trail, night } = (() => {
   const bridges = []; for (const w of [-1.5, 1.5]) { const side = railing(LEGS[1], w); for (let i = 1; i < side.posts; i += 2) bridges.push({ p: side.at(i / side.posts), w }); }
@@ -15,8 +15,10 @@ export const TRAIL = trail;
 // Three big ones on the way to the summit, also between two tiles, on the side of the rock.
 export const NIGHT = night;
 export const NIGHT_AT = [-0.62, 1.72]; // how far from the middle of the path the light hangs, and how high
+// The summit: the lamps on the golden fence (world.js puts them there), and the light that falls out of the clock tower on the winner.
+const summit = (() => { const e = along(LAST - 1); const gap = Math.atan2(e.x, e.z); const y = TOPS.main + 0.2; const list = [[0, y + 2.7, 1, 5]]; for (let i = 0; i < 14; i += 3) { const a = gap + 0.62 + (i / 13) * (Math.PI * 2 - 1.24); list.push([Math.sin(a) * 2.36, y + 1.38, Math.cos(a) * 2.36, 4]); } return list; })();
 // x, y, z of the light and how strong it is
-const GROUPS = [[...bridges.map(({ p, w }) => [...beside(p, w * 0.95, 0.85), 10]), ...trail.map(({ i, tall }) => (tall ? [...beside(along(i), -0.6, 1.35), 15] : [...beside(along(i), 1.3, 0.6), 8]))], night.map((i) => [...beside(along(i), ...NIGHT_AT), 14])];
+const GROUPS = [[...bridges.map(({ p, w }) => [...beside(p, w * 0.95, 0.85), 10]), ...trail.map(({ i, tall }) => (tall ? [...beside(along(i), -0.6, 1.35), 15] : [...beside(along(i), 1.3, 0.6), 8]))], [...night.map((i) => [...beside(along(i), ...NIGHT_AT), 14]), ...summit]];
 export const LAMPLIGHT = { value: 1 };
 
 const REACH = 6; const f = (x) => x.toFixed(3);

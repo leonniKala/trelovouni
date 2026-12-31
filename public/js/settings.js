@@ -26,7 +26,9 @@ const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const mix = (a, b, k) => Object.fromEntries(Object.keys(a).map((n) => [n, typeof a[n] === 'string' ? '#' + hex(a[n]).map((v, i) => Math.round(v + (hex(b[n])[i] - v) * k).toString(16).padStart(2, '0')).join('') : a[n] + (b[n] - a[n]) * k]));
 export const TIMES = { day: { name: 'Μέρα', ...DAY }, sunset: { name: 'Ηλιοβασίλεμα', ...SUNSET_ }, night: { name: 'Νύχτα', ...NIGHT } };
 // "auto": the day passes while they climb. One entry for every land of the path.
-export const JOURNEY = [DAY, { ...DAY, low: '#ece6ff', warm: '#d3d6ff', mid: '#aebff8', high: '#8aa2ec', top: '#6a86de', far: '#ccd0f6', under: '#bcc0ec', sun: '#ffecd2', shade: '#5c66ae', gems: 0.4, lamps: 0.55 }, SUNSET_, mix(SUNSET_, NIGHT, 0.42), NIGHT];
+// The last climb: still night, but with a full moon, so that heroes, snow and rock are easy to see.
+const MOONLIT = { ...NIGHT, sun: '#f1ecff', sunI: 1.75, ground: '#8f88cf', hemi: '#c3c4ff', earth: '#8a74b8', hemiI: 0.45, rimI: 0.8, back: '#c9a2ff', backI: 1.1, shade: '#403c94', env: 0.85, expo: 1.03 };
+export const JOURNEY = [DAY, { ...DAY, low: '#ece6ff', warm: '#d3d6ff', mid: '#aebff8', high: '#8aa2ec', top: '#6a86de', far: '#ccd0f6', under: '#bcc0ec', sun: '#ffecd2', shade: '#5c66ae', gems: 0.4, lamps: 0.55 }, SUNSET_, mix(SUNSET_, NIGHT, 0.42), MOONLIT];
 export const moodOf = (land) => (chosen.time === 'auto' ? JOURNEY[land] : TIMES[chosen.time]);
 
 // ------------------------------------------------------------ light

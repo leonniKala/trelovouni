@@ -1,7 +1,7 @@
 // The 3D world: mountain path, characters, camera and the animation of every game event.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { TILES, CHARS, LAST, BRAKE, stepTime } from './shared/data.js';
+import { TILES, CHARS, LAST, BRAKE, SLOW, stepTime } from './shared/data.js';
 import { MAIN, TOPS, MIDDLE, STEP, tilePos, along, beside, nearest, groundAt, centreOf, inTunnel } from './shared/path.js';
 import { play as sfx } from './sound.js';
 import { beatNow, dance as danceMusic } from './sound.js';
@@ -194,7 +194,7 @@ export class World {
   // Soft round shade under the feet, for devices that cannot afford the real one (AO).
   static shade() { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 4, 32, 32, 32); g.addColorStop(0, 'rgba(40,22,56,.62)'); g.addColorStop(1, 'rgba(40,22,56,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }); }
   // What the character is doing now; with `ms` it goes back to resting afterwards.
-  mood(pawn, name, ms = 0) { pawn.who.mood = name; clearTimeout(pawn.back); if (ms) pawn.back = setTimeout(() => this.rest(pawn), ms / this.rate); }
+  mood(pawn, name, ms = 0) { pawn.who.mood = name; clearTimeout(pawn.back); if (ms) pawn.back = setTimeout(() => this.rest(pawn), ms / this.speed); }
   unmask(pawn) { if (pawn.pie) pawn.pie.removeFromParent(); pawn.pie = null; }
   rest(pawn) { clearTimeout(pawn.back); const s = pawn.status; pawn.who.mood = s.hug ? 'squeeze' : s.frozen ? 'scared' : 'idle'; }
   spot(i, pawn) {
@@ -239,9 +239,11 @@ export class World {
   }
   wait(ms) { return this.tween(ms, () => {}); }
   finishAll() { for (const w of [...this.tweens]) { this.tweens.delete(w); w.fn(w.curve(1)); w.resolve(); } }
+  // How fast everything goes. The comedy scenes take their time.
+  get speed() { return this.rate * (this._director?.scene ? 1 / SLOW : 1); }
   // gap: seconds since the last picture by the clock of the screen. It is steadier than our own clock, so nothing jerks.
   tick(gap) {
-    const own = this.clock.getDelta(); const delta = gap ?? own; const real = Math.min(delta, 0.1); if (this.hold > 0) { this.hold -= real; if (this.hold <= 0) this.tempo = 1; } const tempo = this.rate * (this.tempo ?? 1); const dt = real * tempo; const now = this.clock.elapsedTime; // tempo: the short stop at a blow, slow motion
+    const own = this.clock.getDelta(); const delta = gap ?? own; const real = Math.min(delta, 0.1); if (this.hold > 0) { this.hold -= real; if (this.hold <= 0) this.tempo = 1; } const tempo = this.speed * (this.tempo ?? 1); const dt = real * tempo; const now = this.clock.elapsedTime; // tempo: the short stop at a blow, slow motion
     this.adapt(delta);
     for (const w of [...this.tweens]) { w.t += Math.min(delta, 3) * tempo; const k = Math.min(1, w.t / w.len); w.fn(w.curve(k)); if (k >= 1) { this.tweens.delete(w); w.resolve(); } }
     for (const f of this.tickers) f(real, now);

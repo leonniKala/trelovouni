@@ -31,7 +31,7 @@ function hand(g, kind, s, c, y) {
 
 export class Character {
   constructor(kind) {
-    const d = DEFS[kind]; this.def = d; this.gait = GAITS[kind]; this.dance = DANCES[kind]; this.beat = null; this.step = null; this.mood = 'idle'; this.t = Math.random() * 9; this.sq = 0; this.sv = 0; this.eye = 1; this.last = new THREE.Vector3(); this.pv = [0, 0]; this.po = [0, 0]; this.blink = 2;
+    const d = DEFS[kind]; this.def = d; this.press = 0; this.loose = false; this.sway = { x: 0, z: 0, vx: 0, vz: 0, a: 0, va: 0, v: new THREE.Vector3() }; this.gait = GAITS[kind]; this.dance = DANCES[kind]; this.beat = null; this.step = null; this.mood = 'idle'; this.t = Math.random() * 9; this.sq = 0; this.sv = 0; this.eye = 1; this.last = new THREE.Vector3(); this.pv = [0, 0]; this.po = [0, 0]; this.blink = 2;
     this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.body.add(baked((g) => d.body(g)));
     this.since = 0; this.was = 'idle'; this.dir = 1; this.gaze = null; this.tricks = []; this.pin = 1; this.look2 = [0, 0]; mouth.made = []; this.live = d.live?.(this.body); for (const q of mouth.made) q.userData.who = this; mouth.made = null; this.parts = this.body.userData.parts || {}; this.arms = []; this.legs = []; this.eyes = [];
     for (const s of [-1, 1]) {
@@ -56,6 +56,14 @@ export class Character {
     }
   }
   boing(v = -5) { this.sv += v; } // a jelly wobble
+  // A knock: the head goes first, the arms come after it. roll: sideways, lean: forwards.
+  whip(roll, lean = 0) { this.sway.vz += roll; this.sway.vx += lean; }
+  // Springs for the body and the arms. In a scene (loose) they also feel every start and stop.
+  swing(dt) {
+    const q = this.sway; const h = Math.min(dt, 0.03); let ax = 0; let az = 0; const w = this.root.getWorldPosition(P);
+    if (this.loose && dt > 0.002) { L.copy(w).sub(this.last).divideScalar(dt); P2.copy(L).sub(q.v).divideScalar(dt).clampLength(0, 70); q.v.copy(L); P2.applyQuaternion(this.root.getWorldQuaternion(Q1).invert()); az = P2.x * 0.45; ax = -P2.z * 0.45; } else if (!this.loose) q.v.set(0, 0, 0);
+    const c = THREE.MathUtils.clamp; q.vx += (ax - q.x * 125 - q.vx * 8.5) * h; q.vz += (az - q.z * 125 - q.vz * 8.5) * h; q.x = c(q.x + q.vx * h, -0.7, 0.7); q.z = c(q.z + q.vz * h, -0.7, 0.7); q.va += (-q.a * 62 - q.va * 5.5 - q.vz * 9) * h; q.a = c(q.a + q.va * h, -0.9, 0.9);
+  }
   // Moves one accessory for a while on top of everything else: fn(k, part), k runs 0..1. The part goes back by itself.
   trick(name, ms, fn) { const o = name === 'prop' ? this.prop : name === 'body' ? this.body : this.parts[name]; if (!o) return; this.undo(o); this.tricks = this.tricks.filter((q) => q.o !== o); this.tricks.push({ o, fn, t: 0, len: ms / 1000, p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3(), on: false }); }
   // Also when a trick is cut off by the next one: its part must not stay in the air.
@@ -95,11 +103,11 @@ export class Character {
     if (this.gaze) { L.copy(this.gaze === 'camera' ? Character.camera : this.gaze.isVector3 ? this.gaze : this.gaze.getWorldPosition(L)); this.root.worldToLocal(L); const yaw = Math.atan2(L.x, L.z); const up = Math.atan2(L.y - d.eyes.y, Math.hypot(L.x, L.z)); const c1 = THREE.MathUtils.clamp; twist = twist * 0.4 + c1(yaw, -1.05, 1.05) * 0.75; lean -= c1(up, -0.6, 0.7) * 0.42; gx = c1(yaw * 1.3, -1, 1); gy = c1(up * 1.5, -1, 1); }
     // Jelly spring: scale up and down, keeping the volume.
     this.sv += (-this.sq * 190 - this.sv * 9) * Math.min(dt, 0.03); this.sq = THREE.MathUtils.clamp(this.sq + this.sv * Math.min(dt, 0.03), -0.6, 0.5);
-    const y = (this.flat || 1) * (1 + this.sq + S(t * 2.6) * 0.018); const x = 1 / Math.sqrt(Math.max(0.12, y)); const pinch = m === 'squeeze' ? 0.72 + S(t * 8) * 0.14 : 1; this.root.scale.set(x * pinch, y * (2 - pinch), x);
-    const b = this.body; b.position.x = jx; b.position.y += (bob - b.position.y) * fast; b.rotation.x += (lean - b.rotation.x) * fast; b.rotation.z += (roll - b.rotation.z) * fast; b.rotation.y += (twist - b.rotation.y) * fast;
+    const y = (this.flat || 1) * (1 + this.sq + S(t * 2.6) * 0.018); const x = 1 / Math.sqrt(Math.max(0.12, y)); const pinch = m === 'squeeze' ? 0.72 + S(t * 8) * 0.14 : 1; const flat = this.press; this.root.scale.set(x * pinch * (1 - flat * 0.38), y * (2 - pinch) * (1 + flat * 0.12), x * (1 + flat * 0.16)); const sw = this.sway; const b0 = [sw.x, sw.z, sw.a]; this.swing(dt); // press: squeezed from the side by a blow
+    const b = this.body; b.rotation.x -= b0[0]; b.rotation.z -= b0[1]; b.position.x = jx; b.position.y += (bob - b.position.y) * fast; b.rotation.x += (lean - b.rotation.x) * fast; b.rotation.z += (roll - b.rotation.z) * fast; b.rotation.y += (twist - b.rotation.y) * fast; b.rotation.x += sw.x; b.rotation.z += sw.z;
     const spin = m === 'teeter' || m === 'windup' || act?.spin;
-    for (const a of this.arms) { const { s, n } = a.userData; const ax = armX(s, n); const az = s * armZ(s, n); if (spin) a.rotation.x = ax; else a.rotation.x += (((ax - a.rotation.x + PI) % (PI * 2) + PI * 2) % (PI * 2) - PI) * fast; a.rotation.z += (az - a.rotation.z) * fast; const { fore } = a.userData; const [bx, bz] = el(s); fore.rotation.x += (-bx - fore.rotation.x) * fast; fore.rotation.z += (s * bz - fore.rotation.z) * fast; }
-    for (const l of this.legs) { l.rotation.x += (leg(l.userData.s) - l.rotation.x) * fast; l.position.y = (d.leg.y ?? HIP) + b.position.y * 0.9; }
+    for (const a of this.arms) { const { s, n } = a.userData; const ax = armX(s, n); const az = s * armZ(s, n); if (spin) a.rotation.x = ax; else a.rotation.x += (((ax - a.rotation.x + PI) % (PI * 2) + PI * 2) % (PI * 2) - PI) * fast; a.rotation.z -= b0[2]; a.rotation.z += (az - a.rotation.z) * fast + sw.a; const { fore } = a.userData; const [bx, bz] = el(s); fore.rotation.x += (-bx - fore.rotation.x) * fast; fore.rotation.z += (s * bz - fore.rotation.z) * fast; }
+    for (const l of this.legs) { l.rotation.x += (leg(l.userData.s) - l.rotation.x) * fast; l.rotation.z = sw.a * 0.35; l.position.y = (d.leg.y ?? HIP) + b.position.y * 0.9; }
     this.live?.(this, dt);
     // Whatever is held stays upright while nothing happens.
     if (d.upright) { const a = this.arms[0]; this.hold = (this.hold ?? 1) + ((g ? g.hold ?? 0.3 : m === 'idle' || m === 'smug' ? 1 : 0.3) - (this.hold ?? 1)) * fast; Q1.multiplyQuaternions(a.quaternion, a.userData.fore.quaternion).invert(); this.prop.quaternion.identity().slerp(Q1, this.hold);
@@ -115,7 +123,7 @@ export class Character {
     if (this.tricks.length) this.tricks = this.tricks.filter((q) => { q.t += dt; if (q.t >= q.len) return false; q.p.copy(q.o.position); q.q.copy(q.o.quaternion); q.s.copy(q.o.scale); q.on = true; q.fn(q.t / q.len, q.o, t); return true; });
   }
   // Everything back to normal at once.
-  calm() { this.undo(); this.tricks.length = 0; this.gaze = null; this.dir = 1; this.mood = 'idle'; }
+  calm() { this.press = 0; this.loose = false; this.undo(); this.tricks.length = 0; this.gaze = null; this.dir = 1; this.mood = 'idle'; }
 }
 Character.camera = new THREE.Vector3(0, 0, 50);
-const P = new THREE.Vector3(); const L = new THREE.Vector3(); const Q1 = new THREE.Quaternion(); const AXIS = new THREE.Vector3(0, 0, 1);
+const P = new THREE.Vector3(); const P2 = new THREE.Vector3(); const L = new THREE.Vector3(); const Q1 = new THREE.Quaternion(); const AXIS = new THREE.Vector3(0, 0, 1);

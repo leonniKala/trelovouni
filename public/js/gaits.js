@@ -6,7 +6,7 @@
 const { PI, sin: S, abs, min, max } = Math;
 const go = (k, a, b) => { const x = min(1, max(0, (k - a) / (b - a))); return x * x * (3 - 2 * x); };
 const hump = (k, a, b) => (k <= a || k >= b ? 0 : S(((k - a) / (b - a)) * PI));
-const ouch = (i) => i % 3 === 1; const third = (i) => i % 3 === 2;
+const third = (i) => i % 3 === 2;
 
 export const GAITS = {
   // Plants the stick, then drags one foot after the other up to it.
@@ -18,14 +18,14 @@ export const GAITS = {
     },
     beats: () => [[0.27, 'cane', 0], [0.6, 'shuffle', -1], [0.95, 'shuffle', -1]],
   },
-  // Bent, one hand (with the bag) on her waist, swinging from hip to hip. Every third tile the back cracks and she has to straighten up.
+  // Bent, one hand (with the bag) on her waist, swinging from hip to hip.
   granny: {
-    path(k, i) { const e = ouch(i) ? 0.62 : 0.98; const h = e / 2; return { p: (go(k, 0, h) + go(k, h, e)) / 2, y: (hump(k, 0, h) + hump(k, h, e)) * 0.08 }; },
-    pose(k, i, t) {
-      const e = ouch(i) ? 0.62 : 0.98; const a = hump(k, 0, e / 2); const b = hump(k, e / 2, e); const o = ouch(i) ? hump(k, 0.6, 1.05) : 0;
-      return { lean: 0.36 - o * 0.62, roll: (a - b) * 0.24, twist: (a - b) * 0.2, eye: 1 + o * 0.45, hold: 0.8, arm: (s) => (s < 0 ? [0.75 - o * 0.15, 0.75] : [-0.35 + (a - b) * 0.6, 0.45 + o * 1.3]), el: (s) => (s < 0 ? [0.1, -1.75] : [0.7, 0.1]), leg: (s) => (s > 0 ? a : b) * -0.6 };
+    path: (k) => ({ p: (go(k, 0, 0.49) + go(k, 0.49, 0.98)) / 2, y: (hump(k, 0, 0.49) + hump(k, 0.49, 0.98)) * 0.08 }),
+    pose(k) {
+      const a = hump(k, 0, 0.49); const b = hump(k, 0.49, 0.98);
+      return { lean: 0.36, roll: (a - b) * 0.24, twist: (a - b) * 0.2, eye: 1, hold: 0.8, arm: (s) => (s < 0 ? [0.75, 0.75] : [-0.35 + (a - b) * 0.6, 0.45]), el: (s) => (s < 0 ? [0.1, -1.75] : [0.7, 0.1]), leg: (s) => (s > 0 ? a : b) * -0.6 };
     },
-    beats: (i) => (ouch(i) ? [[0.3, 'shuffle', -1], [0.6, 'shuffle', -1], [0.66, 'crack', 3]] : [[0.48, 'shuffle', -1.4], [0.96, 'shuffle', -1.4]]),
+    beats: () => [[0.48, 'shuffle', -1.4], [0.96, 'shuffle', -1.4]],
   },
   // A captain on dry land: turns his wheel and sails in curves, as if the mountain rolled under him.
   octopus: {

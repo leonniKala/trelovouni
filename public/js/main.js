@@ -231,7 +231,7 @@ async function run() {
     if (g.fresh || !state) { state = g.state; view = structuredClone(g.state); world.reset(view); world.skip = document.hidden; $('dialog').hidden = true; setOverview(false); render(); }
     rest(); world.mark([]);
     if (g.events.length && world.cam.mode === 'all') setOverview(false);
-    const behind = queue.reduce((s, q) => s + q.events.reduce((a, e) => a + duration(e, player(e.p)?.char), 0), 0); world.rate = behind > 45000 ? 2.5 : behind > 20000 ? 1.4 : 1;
+    const behind = queue.reduce((s, q) => s + q.events.reduce((a, e) => a + duration(e, player(e.p)?.char), 0), 0); world.rate = behind > 60000 ? 2.5 : behind > 30000 ? 1.4 : 1;
     for (const e of g.events) { if (document.hidden) world.skip = true; try { await (PAD ? follow(e) : show(e)); } catch (err) { console.error(err); } if (!view) break; }
     world.skip = document.hidden;
     if (!view) continue; // the room closed meanwhile
@@ -252,7 +252,7 @@ async function show(e) {
     case 'dice': await world.dice(e, () => { if (e.steps) world.mark([e.to]); }); if (!e.steps) world.hideDice(); break;
     case 'move': p.pos = e.path.at(-1); await world.move(e); if (e.mode === 'walk') { world.hideDice(); world.mark([]); } renderPlayers(); break;
     case 'slip': await world.slip(e); break;
-    case 'trap': await world.reveal(e.p, e.kind); if (!world.skip) toast(`${p.name}: ${TRAPS[e.kind].name}`, 2000, e.kind); await world.trap(e); await world.wait(['eagle', 'spring', 'bear', 'elephant', 'cannon', 'seesaw', 'ostrich'].includes(e.kind) ? 0 : 600); break;
+    case 'trap': await world.reveal(e.p, e.kind); if (!world.skip) toast(`${p.name}: ${TRAPS[e.kind].name}`, 2000, e.kind); await world.trap(e); if (!world._director?.scene?.after) await world.wait(600); break; // after a blow nobody waits: the victim flies at once
     case 'found': await world.reveal(e.p); if (!world.skip) toast(`${p.name}: ${ITEMS[e.kind].name}!`, 2000, e.kind); await world.found(e); break;
     case 'item': {
       const t = ITEMS[e.kind]; if (!world.skip) toast(`${p.name}: ${t.name}${e.target && e.target !== e.p ? ` → ${player(e.target).name}` : ''}!`, 2600, e.kind);

@@ -8,6 +8,7 @@ import { play as sound, joy } from '../sound.js';
 import { anim, pace } from './options.js';
 import { Audience } from './audience.js';
 import { HIT, OWN, IDLE, LAUGH } from './personal.js';
+import { flying, SKID, spray, mark, pieces } from './weight.js';
 
 const PI = Math.PI; const S = Math.sin; const C = Math.cos; const TOP = 0.27; const clamp = THREE.MathUtils.clamp;
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -42,11 +43,11 @@ export class Director {
     this.end(); const x = new Scene(this, e, set); this.scene = x; for (const p of [x.p, x.foe, x.hit]) if (p) this.cast(p);
     x.after = (await table[kind][x.v % table[kind].length](x)) || null; x.ready = true; return x;
   }
-  cast(p) { if (this.actors.has(p.id)) return; this.actors.add(p.id); clearTimeout(p.back); p.turnOf = (p.turnOf || 0) + 1; p.who.gaze = null; }
+  cast(p) { if (this.actors.has(p.id)) return; this.actors.add(p.id); clearTimeout(p.back); p.turnOf = (p.turnOf || 0) + 1; p.who.gaze = null; p.who.loose = anim.mode !== 'calm'; p.skid = null; }
   // The move that belongs to the scene. Without one the victim lands where it stood.
   async finish(to) { const x = this.scene; if (!x) return; const f = x.after; x.after = null; if (f) await f(to || this.w.spot(x.hit.pos, x.hit)); if (x.lucky && !x.joyed && !x.dead) await x.playLucky(x.hit); }
   end() {
-    const x = this.scene; this.scene = null; if (x) x.clean(); for (const id of this.actors) { const p = this.w.pawns.get(id); if (!p) continue; p.who.gaze = null; p.who.flat = 1; p.who.dir = 1; this.w.applyStatus(p); this.w.rest(p); } this.actors.clear(); this.w.tempo = 1; this.w.hold = 0; this.w.shot = null;
+    const x = this.scene; this.scene = null; if (x) x.clean(); for (const id of this.actors) { const p = this.w.pawns.get(id); if (!p) continue; p.who.gaze = null; p.who.flat = 1; p.who.press = 0; p.who.loose = false; p.skid = null; p.who.dir = 1; this.w.applyStatus(p); this.w.rest(p); } this.actors.clear(); this.w.tempo = 1; this.w.hold = 0; this.w.shot = null;
   }
   // Everything back, now. Skipping, leaving, a new game.
   clear() { this.timers.length = 0; this.end(); this.audience.rest(); for (const p of this.w.pawns.values()) { p.who.calm(); this.w.rest(p); } this.w.react = null; this.w._fx?.clear(); }
@@ -127,12 +128,16 @@ export class Scene {
   impact(at, { n = 10, size = 1.1, colors, stop = 70 } = {}) { this.w.fx.ring(at, size); this.w.fx.burst(at, { n, colors: colors || ['#ffd23f', '#ffffff'], geo: colors ? 'ball' : 'star', size: 0.13, speed: 5.5, life: 0.8 }); this.shake(0.13); this.hitstop(stop); }
 
   // The blow itself. Nothing may wait after it: the scene returns, and the victim is already flying.
-  blow(p, o = {}) { this.party?.cut?.(); this.impact(this.cheek(p, 0.3), { stop: 40, size: 1.4, ...o }); this.boing(p, 9); this.voice(p, 'oh'); }
+  // press: how much the head is squeezed, knock: how hard it is thrown to the side. The stop holds the picture just then.
+  blow(p, { press = 0.6, knock = 1, ...o } = {}) { this.party?.cut?.(); this.jolt(p, knock, press); this.impact(this.cheek(p, 0.3), { stop: 40, size: 1.4, ...o }); this.boing(p, 9); this.voice(p, 'oh'); this.playHatBounce(p); }
+  jolt(p, knock = 1, press = 0) { if (this.calm || this.w.skip) return; const { who } = p; who.whip(-this.away * 9 * knock, -2.5 * knock); if (press) { who.press = press; this.w.tween(260, (k) => { who.press = press * (1 - ease.out(k)) * C(k * 9); }, ease.lin).then(() => { who.press = 0; }); } }
+  pieces(p, o) { pieces(this, p, { up: 1.2, s: this.away * 1.2, ...o }); }
+  // Wind that reaches everybody around: they lean, hats jump, snow or leaves fly.
+  gust(at, s, reach = 9) { if (this.w.skip) return; for (const q of this.w.pawns.values()) { const d = q.root.position.distanceTo(at); if (d > reach || q.status.frozen) continue; const k = 1 - d / reach; if (!this.calm) q.who.whip(-s * 9 * k, -4 * k); if (q !== this.hit) { this.playHatBounce(q); this.boing(q, 4 * k); } } }
 
   // ------------------------------------------------------------ what everybody can do (used by all scenes)
   playSurprise(p, at) { this.mood(p, 'surprise', { gaze: at }); this.boing(p, 5); this.sign(p, 'bang', '#ff5a4a'); this.voice(p, 'oh'); }
   playPanic(p, at) { this.mood(p, 'scram', { gaze: at }); this.sfx('scurry'); }
-  playDizzy(p) { this.mood(p, 'dizzy', { gaze: null }); this.sfx('birds'); }
   playAngry(p) { this.mood(p, 'angry', { gaze: null }); this.sfx('grumble'); }
   playRelief(p) { this.mood(p, 'relief', { gaze: null }); this.sfx('phew'); }
   playSquash(p, k = 0.35, ms = 160) { return this.tween(ms, (q) => { p.who.flat = 1 - k * q; }, ease.out); }
@@ -151,20 +156,22 @@ export class Scene {
   playMountainLaugh(at, big = false) { this.w.react = { kind: big ? 'big' : 'laugh', t: 0, len: big ? 4 : 2.6, at: at.root || at, foe: this.foe?.root }; this.later(500, () => this.sfx('hoho', { vol: big ? 0.8 : 0.5 })); }
   playIdleAnimation(p) { this.w.rest(p); }
   // Out of the blow into the air. Returns when it touches the ground.
-  async playLaunch(p, to, { ms = 1050, high = 3, flips = 1, mood = 'fly', turn = 0, wave = false, dist = 11, whistle = true, trail = true, smoke = false, lean = 0.7 } = {}) {
-    const from = p.root.position.clone(); const far = from.distanceTo(to); if (this.calm) { flips = 0; turn = 0; high *= 0.6; } const way = flight(from, to); ms = fallTime(ms, way); high *= clamp(0.85 + way / 70, 0.85, 1.5); dist += clamp((way - 12) * 0.12, 0, 4); this.mood(p, mood, { gaze: null }); const r0 = p.root.rotation.y; const v0 = this.view(p); const goal = far > 0.3 ? clamp(near(Math.atan2(to.x - from.x, to.z - from.z) - v0), -0.9, 0.9) : 0; this.arrive(p); const v1 = this.view(p); const z0 = p.flip.rotation.z; // the head goes first, away from the blow
+  async playLaunch(p, to, { ms = 1050, high = 3, flips = 1, mood = 'fly', turn = 0, wave = false, dist = 11, whistle = true, trail = true, smoke = false, lean = 0.7, land = null } = {}) {
+    const from = p.root.position.clone(); const far = from.distanceTo(to); if (this.calm) { flips = 0; turn = 0; high *= 0.6; } const way = flight(from, to); ms = fallTime(ms, way); high *= clamp(0.85 + way / 70, 0.85, 1.5); dist += clamp((way - 12) * 0.12, 0, 4); this.mood(p, mood, { gaze: null }); const r0 = p.root.rotation.y; const v0 = this.view(p); const goal = far > 0.3 ? clamp(near(Math.atan2(to.x - from.x, to.z - from.z) - v0), -0.9, 0.9) : 0; this.arrive(p); const skid = land && !this.w.skip ? SKID[land] * (far > 1.5 ? 1 : 0.4) : 0; p.skid = null; if (skid) { p.skid = { s: -this.away * skid, to: to.clone() }; to = this.side(p, p.skid.s); } const v1 = this.view(p); const z0 = p.flip.rotation.z; // the head goes first, away from the blow
     if (whistle) this.sfx('whistleUp', { rate: 1100 / ms }); this.shot(p, { dist, el: 0.2, fast: 7, glide: true }); let last = from.clone(); let fell = false; const v = V();
     await this.w.travel(p.root, from, to, ms * Math.max(0.8, this.short), high, (k) => {
-      this.w.tumble(p, flips * k * PI * 2); p.root.rotation.y = r0 + near(v0 + near(v1 - v0) * k + goal - r0) * Math.min(1, k * 4) + turn * k * PI * 2; p.flip.rotation.z = z0 * (1 - k) - this.away * lean * S(Math.min(1, k * 1.15) * PI); if (smoke && !this.w.skip && Math.random() < 0.5) this.w.fx.burst(p.root.position.clone().add(V(0, 0.8, 0)), { n: 1, colors: ['#5b5460', '#8d8798'], fade: true, size: 0.4, speed: 0.6, g: -0.3, life: 1 }); p.who.flat = 1 + (k < 0.2 ? S(k * 5 * PI) * 0.35 : 0);
+      this.w.tumble(p, flips * Math.min(1, k / 0.94) * PI * 2); p.root.rotation.y = r0 + near(v0 + near(v1 - v0) * k + goal - r0) * Math.min(1, k * 4) + turn * k * PI * 2; p.flip.rotation.z = z0 * (1 - k) - this.away * lean * S(Math.min(1, k * 1.15) * PI); if (smoke && !this.w.skip && Math.random() < 0.5) this.w.fx.burst(p.root.position.clone().add(V(0, 0.8, 0)), { n: 1, colors: ['#5b5460', '#8d8798'], fade: true, size: 0.4, speed: 0.6, g: -0.3, life: 1 }); p.who.flat = 1 + (k < 0.2 ? S(k * 5 * PI) * 0.35 : k > 0.66 ? part(k, 0.66, 1) * 0.2 : 0);
       v.copy(p.root.position).sub(last); last.copy(p.root.position); if (trail && !this.w.skip && v.lengthSq() > 0.002) { L.copy(p.root.position).y += 0.8; if (Math.random() < 0.5) this.w.fx.line(L, v, '#ffffff', 1.1); }
       if (wave && k > 0.42 && k < 0.62) { if (p.who.mood !== 'goodbye') { this.mood(p, 'goodbye', { gaze: 'camera' }); this.slow(380, 0.3); } } else if (wave && k >= 0.62 && p.who.mood === 'goodbye') this.mood(p, 'fly', { gaze: null });
       if (!fell && whistle && k > 0.6) { fell = true; this.sfx('whistleDown', { rate: 1100 / ms }); }
-    }); this.w.tumble(p, 0); p.flip.rotation.z = 0; p.who.flat = 1; p.root.rotation.y = v1 + goal * 0.4;
+    }, flying); this.w.tumble(p, 0); p.flip.rotation.z = 0; p.who.flat = 1; p.root.rotation.y = v1 + goal * 0.4;
   }
   // The ways to come down.
   async playLanding(p, how = 'pancake') {
     if (!this.lucky && p === this.hit) { const q = this.winner; if (q) this.d.later(120, () => this.playJoy(q, p)); }
-    const at = p.root.position.clone(); const { w } = this; w.thump = at.clone(); this.shot(p, { dist: 7.2, el: 0.24, fast: 7 }); this.audience.d.w.react && (this.w.react.at = p.root);
+    const at = p.root.position.clone(); const { w } = this; w.thump = at.clone(); this.shot(p, { dist: 7.2, el: 0.24, fast: 7 });
+    // Nobody stops at once: it slides on to the middle of the tile, with snow or grass flying. at: the ground under it now.
+    const skid = p.skid; p.skid = null; let slid = null; if (skid) { let next = 0; const ms = 260 + Math.abs(skid.s) * 270; const roll = how === 'roll'; spray(this, p, at, 12); if (!roll) mark(this, p, skid.s); slid = w.tween(ms, (k) => { at.copy(this.side(p, skid.s * (1 - k))); if (k === 1) at.copy(skid.to); p.root.position.x = at.x; p.root.position.z = at.z; if (how === 'pancake' || how === 'belly' || how === 'proud') p.root.position.y = at.y; if (k > next && k < 0.8) { next = k + 0.16; spray(this, p, at, 4); } }, ease.out); if (!this.calm) p.who.whip(-this.away * 4, 3); } this.audience.d.w.react && (this.w.react.at = p.root);
     if (this.calm && how !== 'sit') how = 'pancake';
     if (how === 'pancake') {
       this.sfx('splat'); this.impact(this.on(p, 0.2), { stop: 60 }); this.puff(at, 12); this.mood(p, 'dazed', { gaze: 'camera' }); await this.w.tween(80, (k) => { p.who.flat = 1 - k * 0.84; }); await this.peak(300); this.sfx('stretch'); await this.w.tween(110, (k) => { p.who.flat = 0.16 + k * 1.1; }); this.boing(p, 7); this.playHatBounce(p); await this.w.tween(120, (k) => { p.who.flat = 1.26 - k * 0.26; });
@@ -179,16 +186,16 @@ export class Scene {
     } else if (how === 'proud') { // perfect. Then the balance goes.
       this.sfx('plop'); this.puff(at, 8); this.mood(p, 'victory', { gaze: 'camera' }); this.boing(p, -7); await this.peak(430); this.mood(p, 'windmill', { gaze: null }); this.sfx('wobble'); await this.w.tween(420, (k) => { p.flip.rotation.z = S(k * 9) * 0.25; }); p.flip.rotation.z = 0; this.sfx('bump'); this.mood(p, 'sat', { gaze: 'camera' }); this.boing(p, -8); this.puff(at, 10); this.shake(0.1); await this.peak(380);
     } else { this.sfx('plop'); this.puff(at, 7); this.boing(p, -7); this.mood(p, 'dazed'); await this.peak(200); }
-    p.root.position.copy(at); p.who.flat = 1; w.tumble(p, 0); p.flip.rotation.z = 0;
+    await slid; p.root.position.copy(at); p.who.flat = 1; w.tumble(p, 0); p.flip.rotation.z = 0;
   }
   // The end of every scene: how this hero takes it, while the others laugh.
   async playAftermath(p, { own = false, level = 2, only = null, most = 9 } = {}) {
     if (this.lucky) return this.playLucky(p);
     const how = (own ? OWN : HIT)[p.char]; this.playSpectatorReaction(own ? 3 : level, p, own ? this.foe : null); if (own) this.playMountainLaugh(p, true); how.play(this.d, p); const list = only || how.moods; const n = this.brief ? 1 : Math.min(most, list.length);
-    for (const [mood, ms] of list.slice(0, n)) { if (mood === 'dizzy') this.playDizzy(p); else if (mood === 'angry') this.playAngry(p); else if (mood === 'shame') this.playEmbarrassed(p); else this.mood(p, mood, { gaze: null }); await this.wait(ms); }
+    for (const [mood, ms] of list.slice(0, n)) { if (mood === 'angry') this.playAngry(p); else if (mood === 'shame') this.playEmbarrassed(p); else this.mood(p, mood, { gaze: null }); await this.wait(ms); }
   }
   // Launch, landing, joke, end: what most scenes need after the blow. gag: the funny part (gags.js), on the new tile.
-  async fall(p, to, { own = this.back, land = 'pancake', only, level, crown, gag, ...how } = {}) { await this.playLaunch(p, to, how); await this.playLanding(p, land); if (crown) await this.onHead(p, crown); if (gag) { this.turn(p, 0, 200); this.shot(p, { dist: 6 }); this.audience.laugh(1, p.root); await gag(); } await this.playAftermath(p, { own, only, level, most: gag ? 1 : 9 }); }
+  async fall(p, to, { own = this.back, land = 'pancake', only, level, crown, gag, ...how } = {}) { await this.playLaunch(p, to, { ...how, land }); await this.playLanding(p, land); if (crown) await this.onHead(p, crown); if (gag) { this.turn(p, 0, 200); this.shot(p, { dist: 6 }); this.audience.laugh(1, p.root); await gag(); } await this.playAftermath(p, { own, only, level, most: gag ? 1 : 9 }); }
   // The guilty thing comes down last, exactly on the head.
   async onHead(p, o, { size = o.scale.x, rot = [0, 0, 0], drop = 2.2 } = {}) { if (this.dead) return; o.visible = true; const a = this.crown(p); this.w.scene.add(o); await this.tween(230, (k) => { o.position.copy(a); o.position.y += drop * (1 - k); o.scale.setScalar(size); o.rotation.set(rot[0], k * 6, rot[2]); }, ease.in); o.rotation.set(...rot); this.stick(p, o); this.sfx('plop'); this.boing(p, -5); if (!this.things.includes(o)) this.things.push(o); this.look(p, this.crown(p).add(V(0, 1.5, 0))); await this.peak(300); this.look(p, null); }
   // The one who was meant and got away: relief first, then it laughs until it cries.
@@ -198,7 +205,10 @@ export class Scene {
   // Shows what it has in store: held over the head or between the hands.
   async show(m, { size = 1, over = true, ms = 420, mood = 'sly', rot = [0, 0, 0] } = {}) { const { p, foe } = this; this.shot(p, { dist: 6.6 }); this.audience.watch(p.root); if (foe) this.face(p, foe, 260, 0.75); this.mood(p, mood, { gaze: foe }); this.add(m, null, 0.01); m.rotation.set(...rot); this.sfx('glint'); const at = () => (over ? this.on(p, 2.15) : this.hands(p)); await this.tween(ms, (k) => { m.position.copy(at()); m.position.y += Math.abs(S(k * PI * 2)) * 0.12; m.scale.setScalar(Math.max(0.01, size * Math.min(1, k * 3))); }); return m; }
   // Leans back, much too far, and lets go.
-  async swing(m, { ms = 330, over = true } = {}) { const { p } = this; this.mood(p, 'coil', { gaze: this.foe }); this.sfx('stretch', { rate: 0.7 }); await this.tween(ms, (k) => { m.position.copy(this.body(p, -0.75, 1.9 + k * 0.3, -0.5 - k * 0.5)); }); await this.peak(90); this.mood(p, 'hurl', { gaze: null }); this.sfx('whoosh'); this.boing(p, 5); m.position.copy(this.body(p, -0.4, 2, 0.9)); }
+  async swing(m, { ms = 330, over = true } = {}) { const { p } = this; this.mood(p, 'coil', { gaze: this.foe }); this.sfx('stretch', { rate: 0.7 }); const s = this.foe ? Math.sign(this.foe.pos - p.pos) || 1 : 1; const go = (a) => p.root.position.copy(this.side(p, s * a)); const big = this.calm ? 0.4 : 1;
+    await this.tween(ms + 150, (k) => { go(-0.34 * big * k); p.flip.rotation.z = s * 0.2 * big * k; p.who.flat = 1 - 0.16 * k; m.position.copy(this.body(p, -0.75, 1.9 + k * 0.3, -0.5 - k * 0.5)); }); await this.peak(90); this.mood(p, 'hurl', { gaze: null }); this.sfx('whoosh'); this.boing(p, 5); if (!this.calm) p.who.whip(-s * 7, 5); m.position.copy(this.body(p, -0.4, 2, 0.9));
+    // The whole weight goes after the throw: a step too far, a wobble, and back.
+    this.w.tween(480, (k) => { const a = k < 0.3 ? -0.34 + 0.76 * ease.out(k / 0.3) : 0.42 * (1 - ease.io((k - 0.3) / 0.7)); go(a * big); p.flip.rotation.z = -s * big * (k < 0.3 ? -0.2 + 0.5 * (k / 0.3) : 0.3 * (1 - part(k, 0.3, 1)) * C(part(k, 0.3, 1) * 7)); p.who.flat = 0.84 + 0.16 * Math.min(1, k * 5) + S(Math.min(1, k * 3) * PI) * 0.12; }, ease.lin).then(() => { p.root.position.copy(this.home(p)); p.flip.rotation.z = 0; p.who.flat = 1; }); }
   // The party that comes too early.
   async celebrate(ms = 650) { const { p, foe } = this; this.shot(p, { dist: 6.4, cut: !!foe && !this.close(p, foe), fast: 8 }); this.turn(p, 0, 160); this.playPrematureCelebration(p); await this.wait(ms); }
   // A round shadow that grows on the ground.
@@ -222,6 +232,15 @@ export class Scene {
     const h = this.from; const { p } = this; const goal = () => this.cheek(who); const n = p.pos - who.pos; if (Math.sign(n) === h && (Math.abs(n) <= 6 || p.root.position.distanceTo(who.root.position) >= 11)) { await this.cross(o, who, { ms, high, spin, to: goal }); return; }
     let told = false; await this.cross(o, who, { ms, high: Math.max(high, 2) + 0.8, to: this.side(who, h * 3.2, 2.5), spin: (k) => { spin?.(k * 0.7); if (k > 0.5 && !told) { told = true; pass?.(); } } });
     this.shot(who, { dist: 7.8, fast: 8 }); this.look(who, o); this.sfx('whoosh', { rate: 1.3 }); const a = o.position.clone(); let old = a.clone(); const v = V(); const out = this.side(who, h * 0.5).sub(this.side(who, 0)); await this.tween(last, (k) => { o.position.lerpVectors(a, goal(), k * k).addScaledVector(out, S(k * PI)); spin?.(0.7 + k * 0.3); v.copy(o.position).sub(old); old.copy(o.position); if (v.lengthSq() > 0.004) this.streak(o, v); }, ease.lin);
+  }
+  // The weapon goes back to the one who threw it: one flight that everybody can follow, all the way from the other one.
+  // The blow has to come from x.from. When the other stands on the wrong side, it flies on over the head to the point over, and from there it comes back (last: how long that takes).
+  async sendBack(o, to, { ms = 700, high = 2, spin, over = null, last = 300, landed = null } = {}) {
+    const { p, foe } = this; const wrong = !!over && (Math.sign(foe.pos - p.pos) || 1) !== this.from; const end = wrong ? over : to(); const from = o.position.clone(); const way = flight(from, end); const far = !this.close(p, foe); let old = from.clone(); const v = V(); let close = false; let seen = false;
+    const fly = (k) => { spin?.(k); v.copy(o.position).sub(old); old.copy(o.position); if (v.lengthSq() > 0.004) this.streak(o, v); }; const see = () => { if (seen) return; seen = true; this.party?.cut?.(); this.mood(p, 'realize', { gaze: o }); };
+    if (far) { this.shot(o, { dist: clamp(9 + way * 0.09, 9, 15), el: 0.26, fast: 8, glide: true }); high = Math.max(high, 2 + way * 0.07); } else this.both(p, foe);
+    await this.w.travel(o, from, end, far ? throwTime(way) * (this.brief ? 0.7 : 1) : ms * throwTime(way) / throwTime(12) * this.short, high, (k) => { fly(k * (wrong ? 0.75 : 1)); if (!close && k > 0.66) { close = true; this.shot(p, { dist: 7.8, fast: 8 }); } if (!wrong && k > 0.8) see(); });
+    if (!wrong) return; landed?.(); const a = o.position.clone(); await this.tween(last, (k) => { o.position.lerpVectors(a, to(), k * k); fly(0.75 + k * 0.25); if (k > 0.3) see(); }, ease.lin);
   }
   // The same thing a moment later at the one who threw it: comes into the picture from s, high or low.
   async comeBack(o, { s = 1, from = 5, up = 2.6, ms = 520, high = 0.4, front = 0, spin, to = null, curve = ease.in } = {}) {

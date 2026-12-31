@@ -89,13 +89,15 @@ export const CHARS = {
 };
 
 // Milliseconds on one tile: the old people take their time. Long walks go faster, so that nobody waits more than 7 seconds.
-export const PACE = { grandpa: 800, granny: 740, octopus: 560, baby: 340, sausage: 500, robot: 300, dragon: 620 };
+export const PACE = { grandpa: 540, granny: 480, octopus: 400, baby: 340, sausage: 500, robot: 300, dragon: 440 };
 export const stepTime = (char, n) => Math.min(PACE[char] ?? 430, 7000 / n);
 export const BRAKE = { robot: 700 }; // extra time on the last tile
 // How long the browser takes to show an event (ms). The server uses it to pace robots. char: who walks.
 // The comedy scenes: how long up to the blow, and how long from there to the end. Measured (longest variant). A ! is the weapon that comes back.
+// SLOW: how many times longer the comedy scenes last than they were made (1 = as made, 1.5 = half as long again).
+export const SLOW = 1.5;
 const SCENES = {
-  snowball: [1800, 3600], 'snowball!': [2300, 4300], slipper: [1450, 3500], 'slipper!': [1900, 4100], glove: [1200, 3900], 'glove!': [2300, 4600], cake: [1400, 3300], 'cake!': [1900, 3900], cracker: [1600, 3700], 'cracker!': [2300, 4200], clown: [1600, 3800], 'clown!': [2600, 4300], 'banana!': [2200, 4400], pizza: [1450, 3900], 'pizza!': [1900, 4400], rocket: [1000, 4250], 'rocket!': [1000, 5200], banana: [1450, 2200], slip: [250, 3750], goat: [950, 4200], eagle: [1200, 6450], bear: [1400, 4650], catapult: [1200, 5050], seesaw: [2850, 5250], spring: [1000, 4850], elephant: [1200, 4400], cannon: [2100, 3950], ostrich: [1200, 6000],
+  snowball: [1800, 3600], 'snowball!': [2300, 4300], slipper: [1450, 3500], 'slipper!': [1900, 4100], glove: [1200, 3900], 'glove!': [2300, 4600], cake: [1400, 3300], 'cake!': [1900, 3900], cracker: [1600, 3700], 'cracker!': [2300, 4200], clown: [1600, 3800], 'clown!': [2600, 4300], 'banana!': [2200, 4400], pizza: [1450, 3900], 'pizza!': [1900, 4400], rocket: [1000, 4250], 'rocket!': [1000, 5200], banana: [1450, 2200], slip: [250, 3750], goat: [950, 4200], eagle: [1200, 6950], bear: [1400, 4650], catapult: [1200, 5050], seesaw: [2850, 5250], spring: [1000, 5150], elephant: [1200, 4400], cannon: [2100, 3950], ostrich: [1200, 6000],
 };
 // The flights take as long as their way is (path.js). These say how much longer or shorter than what was measured above.
 const FALL = { eagle: 2500, rocket: 2125, 'rocket!': 2125, seesaw: 1850, spring: 1500, catapult: 1500, cannon: 1450, elephant: 1300 }; const STILL = ['ostrich'];
@@ -105,11 +107,11 @@ export function duration(e, char) {
   switch (e.t) {
     case 'turn': return 1200;
     case 'dice': return 2700;
-    case 'move': if (e.by) return (SCENES[e.by]?.[1] ?? 5000) + fell(e); return { walk: 500 + e.path.length * stepTime(char, e.path.length) + (BRAKE[char] || 0), eagle: 5500, spring: 4900, sneeze: 3400, cannon: 5200, seesaw: 3200, ostrich: 2700 + e.path.length * 200, roll: 1100 + e.path.length * 250, slap: 3100 }[e.mode] ?? 3500;
-    case 'trap': if (SCENES[e.kind]) return 1250 + SCENES[e.kind][0] + (e.dest === undefined ? SCENES[e.kind][1] : 0); return 1250 + ({ elephant: 4000, cannon: 3900, seesaw: 2600, ostrich: 2400, yeti: 3300, bear: 3600, eagle: 2000, spring: 2000 }[e.kind] ?? 2700); // first it comes out of the mountain
+    case 'move': if (e.by) return SLOW * ((SCENES[e.by]?.[1] ?? 5000) + fell(e)); return { walk: 500 + e.path.length * stepTime(char, e.path.length) + (BRAKE[char] || 0), eagle: 5500, spring: 4900, sneeze: 3400, cannon: 5200, seesaw: 3200, ostrich: 2700 + e.path.length * 200, roll: 1100 + e.path.length * 250, slap: 3100 }[e.mode] ?? 3500;
+    case 'trap': if (SCENES[e.kind]) return 1250 + SLOW * (SCENES[e.kind][0] + (e.dest === undefined ? SCENES[e.kind][1] : 0)); return 1250 + ({ elephant: 4000, cannon: 3900, seesaw: 2600, ostrich: 2400, yeti: 3300, bear: 3600, eagle: 2000, spring: 2000 }[e.kind] ?? 2700); // first it comes out of the mountain
     case 'found': return 3150;
-    case 'item': { const s = SCENES[e.kind + (e.backfire ? '!' : '')]; if (s) return s[0] + threw(e) + (e.dest === undefined ? s[1] : 0); } if (e.kind === 'clown') return e.backfire ? 7700 : 7100; if (e.kind === 'pizza') return e.backfire ? 5500 : 4900; return e.kind === 'rocket' || e.kind === 'banana' ? 2000 : e.backfire ? 5200 : 4200;
-    case 'slip': return e.by ? 0 : SCENES.slip[0] + (e.dest === undefined ? SCENES.slip[1] : 0);
+    case 'item': { const s = SCENES[e.kind + (e.backfire ? '!' : '')]; if (s) return SLOW * (s[0] + threw(e) + (e.dest === undefined ? s[1] : 0)); } if (e.kind === 'clown') return e.backfire ? 7700 : 7100; if (e.kind === 'pizza') return e.backfire ? 5500 : 4900; return e.kind === 'rocket' || e.kind === 'banana' ? 2000 : e.backfire ? 5200 : 4200;
+    case 'slip': return e.by ? 0 : SLOW * (SCENES.slip[0] + (e.dest === undefined ? SCENES.slip[1] : 0));
     case 'status': return e.by ? 0 : e.on ? 1400 : 500;
     case 'note': return 1900;
     case 'banana': return 700;
