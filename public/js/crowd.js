@@ -49,7 +49,7 @@ function lighter(m, scale, cell) {
 // From where on is the picture so soft that nobody can see small things? In the view of everything there is no blur.
 const hazeFrom = (soft) => { if (!soft) return Infinity; const d = EFFECTS.distance; if (d.amount * (1 + TUNED.blur) < 0.8) return Infinity; return Math.max(FAR + 2, (d.from + (d.to - d.from) * 0.8) * (1 - Math.max(0, TUNED.blur) * 0.65)); };
 
-const M = new THREE.Matrix4(); const F = new THREE.Frustum(); const V = new THREE.Vector3(); const SIDE = new THREE.Vector3(); const BALL = new THREE.Sphere(); const W = new THREE.Matrix4();
+const M = new THREE.Matrix4(); const F = new THREE.Frustum(); const V = new THREE.Vector3(); const SIDE = new THREE.Vector3(); const BALL = new THREE.Sphere(); const W = new THREE.Matrix4(); const L = new THREE.Frustum();
 export class Crowd {
   constructor(scene) {
     this.list = []; this.last = new THREE.Matrix4(); const found = []; this.turn = 0; this.haze = Infinity;
@@ -58,7 +58,7 @@ export class Crowd {
       if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); m.updateMatrixWorld(); const q = { m, n: m.count, at: new Float32Array(m.count * 4), version: -1, shown: [[], [], []] }; this.place(q);
       let mean = 0; for (let i = 0; i < q.n; i++) mean += q.at[i * 4 + 3]; mean /= q.n * (m.geometry.boundingSphere.radius || 1);
       const mid = lighter(m, mean, CELL);
-      q.twins = [m.geometry, mid, lighter(m, mean, HAZE) || mid || m.geometry].map((g, k) => { if (!g) return null; const t = new THREE.InstancedMesh(g, m.material, q.n); t.castShadow = m.castShadow && (k < 2 || mean * m.geometry.boundingSphere.radius > BIG); t.receiveShadow = m.receiveShadow; t.renderOrder = m.renderOrder; t.frustumCulled = false; t.count = 0; t.visible = false; if (m.instanceColor) t.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(q.n * 3), 3); scene.add(t); return t; });
+      q.twins = [m.geometry, mid, lighter(m, mean, HAZE) || mid || m.geometry].map((g, k) => { if (!g) return null; const t = new THREE.InstancedMesh(g, m.material, q.n); t.castShadow = m.castShadow && (k < 2 || mean * m.geometry.boundingSphere.radius > BIG); t.userData.casts = t.castShadow; t.receiveShadow = m.receiveShadow; t.renderOrder = m.renderOrder; t.frustumCulled = false; t.count = 0; t.visible = false; if (m.instanceColor) t.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(q.n * 3), 3); scene.add(t); return t; });
       m.visible = false; this.list.push(q); // the first one only keeps the places from now on
     }
     // Everything else that is part of the landscape: animals, the train, skaters, lanterns. They move, so they are asked again and again.
@@ -69,6 +69,11 @@ export class Crowd {
     });
   }
   place(q) { const { m } = q; const b = m.geometry.boundingSphere; for (let i = 0; i < q.n; i++) { m.getMatrixAt(i, M); V.copy(b.center).applyMatrix4(M); q.at.set([V.x, V.y, V.z, b.radius * M.getMaxScaleOnAxis()], i * 4); } }
+  // Before new shadows are drawn: a crowd of which nothing stands in the light of the sharp shadows need not be asked. The picture stays exactly the same.
+  shadows(light) {
+    const cam = light.shadow.camera; light.updateMatrixWorld(); light.target.updateMatrixWorld(); light.shadow.updateMatrices(light); L.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    for (const q of this.list) q.twins.forEach((t, k) => { if (!t?.userData.casts || !t.visible) return; t.castShadow = q.shown[k].some((i) => { BALL.center.fromArray(q.at, i * 4); BALL.radius = q.at[i * 4 + 3] + 0.1; return L.intersectsSphere(BALL); }); });
+  }
   // One separate thing: is it in sight, and how far away?
   ask(q, e) {
     const { o } = q; const b = q.full.boundingSphere; if (o.isInstancedMesh) { o.getMatrixAt(0, W); W.premultiply(o.matrixWorld); } else W.copy(o.matrixWorld); V.copy(b.center).applyMatrix4(W); const r = b.radius * W.getMaxScaleOnAxis(); BALL.center.copy(V); BALL.radius = r + (q.casts ? SHADOW : 0.6);
@@ -85,7 +90,7 @@ export class Crowd {
       const moved = q.version !== q.m.instanceMatrix.version; if (still && !moved) continue; if (moved) { q.version = q.m.instanceMatrix.version; this.place(q); }
       const now = [[], [], []]; const h2 = this.haze ** 2;
       for (let i = 0; i < q.n; i++) {
-        const x = q.at[i * 4]; const y = q.at[i * 4 + 1]; const z = q.at[i * 4 + 2]; const r = q.at[i * 4 + 3]; BALL.center.set(x, y, z); BALL.radius = r + (q.m.castShadow ? SHADOW : 0.2); if (!F.intersectsSphere(BALL)) continue;
+        const x = q.at[i * 4]; const y = q.at[i * 4 + 1]; const z = q.at[i * 4 + 2]; const r = q.at[i * 4 + 3]; BALL.center.set(x, y, z); BALL.radius = r + (q.m.castShadow ? SHADOW : 0.6); if (!F.intersectsSphere(BALL)) continue;
         if (r < 4 && hidden(e, x, y + r, z) && hidden(e, x + SIDE.x * r, y, z + SIDE.z * r) && hidden(e, x - SIDE.x * r, y, z - SIDE.z * r)) continue;
         const d = (x - e.x) ** 2 + (y - e.y) ** 2 + (z - e.z) ** 2; now[d > h2 ? 2 : q.twins[1] && d > FAR * FAR ? 1 : 0].push(i);
       }
