@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Τρελοβούνι: η εικόνα μου</title>
+<link rel="stylesheet" href="/css/style.css">
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/jsm/"}}</script>
+<style>
+  #tags { display: none; }
+  #tune { position: fixed; right: 0; top: 0; bottom: 0; width: 360px; max-width: 88vw; background: var(--cream); border-left: 4px solid var(--ink); display: flex; flex-direction: column; z-index: 20; }
+  #tune.away { display: none; }
+  #tune header, #tune footer { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  #tune header { border-bottom: 3px solid var(--shade); } #tune footer { border-top: 3px solid var(--shade); }
+  #tune h1 { font-size: 1.15rem; line-height: 1.2; }
+  #sliders { flex: 1; overflow: auto; padding: 6px 14px 14px; scrollbar-gutter: stable; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; } .chips button { background: #fff; border: 2px solid var(--ink); border-radius: 10px; padding: 4px 9px; font-size: .8rem; } .chips button[aria-pressed=true] { background: var(--mustard); }
+  details { border-bottom: 2px solid var(--shade); } summary { cursor: pointer; padding: 10px 0; font-size: 1rem; }
+  .sl { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 2px 0 12px; font-size: .86rem; } .sl output { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; } .sl.set output { color: #c0222b; }
+  .sl input { grid-column: 1 / -1; width: 100%; padding: 0; border: 0; background: none; height: 26px; accent-color: var(--teal); margin: 0; } .sl small { font-size: .7rem; opacity: .75; } .sl small:last-child { text-align: right; }
+  #tune .btn { padding: 8px 10px; font-size: .88rem; box-shadow: 0 4px 0 var(--ink); } #tune .btn:active { box-shadow: 0 1px 0 var(--ink); }
+  #tune textarea { font: inherit; font-size: .82rem; color: inherit; width: 100%; height: 40px; resize: none; border: 2px solid var(--ink); border-radius: 10px; padding: 6px 8px; user-select: text; }
+  .both { display: flex; gap: 8px; align-items: center; font-size: .8rem; line-height: 1.25; } .both input { width: 22px; height: 22px; flex: none; accent-color: var(--teal); }
+  #saved { font-size: .8rem; line-height: 1.3; min-height: 1.3em; }
+  #show { position: fixed; right: 14px; top: 14px; z-index: 21; }
+  @media (max-width: 760px) { #tune { width: auto; max-width: none; left: 0; top: 45%; border-left: 0; border-top: 4px solid var(--ink); } #tune textarea { height: 40px; } }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Το βουνό του παιχνιδιού"></canvas>
+<div id="tags" aria-hidden="true"></div>
+<div id="loading" class="screen"><h1 class="logo">Τρελοβούνι</h1><p id="loadText">Ετοιμάζω το βουνό…</p><div class="loadbar"><i id="loadBar"></i></div></div>
+<button id="show" class="btn go" hidden>Δείξε τα sliders</button>
+<section id="tune" aria-label="Ρυθμίσεις εικόνας">
+  <header>
+    <h1>Φτιάξε την εικόνα που θέλεις</h1>
+    <div class="chips" id="spots" aria-label="Σημείο"></div>
+    <div class="chips" id="times" aria-label="Ώρα"></div>
+    <label class="both"><input type="checkbox" id="both" checked><span>Αλλάζω μέρα, ηλιοβασίλεμα και νύχτα μαζί</span></label>
+  </header>
+  <div id="sliders"></div>
+  <footer>
+    <div class="row"><button class="btn alt" id="before" title="Κράτα το πατημένο για να δεις πώς ήταν">Κράτα: πριν</button><button class="btn alt" id="hide">Κρύψε</button></div>
+    <textarea id="note" maxlength="1500" placeholder="Γράψε μου ό,τι θέλεις ακόμα" aria-label="Σημείωση"></textarea>
+    <div class="row"><button class="btn go" id="photo">Φωτογραφία</button><button class="btn alt" id="zero">Όλα στο 0</button></div>
+    <p id="saved" role="status"></p>
+  </footer>
+</section>
+<script type="module" src="/js/eikona.js"></script>
+</body>
+</html>

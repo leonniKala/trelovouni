@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Χάρτης, Τρελοβούνι</title>
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/plan.css">
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/jsm/"}}</script>
+</head>
+<body class="plan">
+<header>
+  <h1>Ο χάρτης σου</h1>
+  <p id="how">Διάλεξε κάτι από τη λίστα και μετά πάτα τα τετράγωνα που θέλεις να το κρύβουν. Για κάθε παγίδα και όπλο αλλάζεις πόσα βήματα σε πάει, και βλέπεις την κίνηση στο βουνό.</p>
+  <div class="bar">
+    <label class="play"><input id="on" type="checkbox"> Παίξε με αυτόν τον χάρτη</label>
+    <button id="deal" class="btn alt">Μοίρασέ τα τυχαία</button>
+    <button id="clear" class="btn alt">Άδειασέ τα όλα</button>
+    <button id="undo" class="btn alt" disabled>Αναίρεση</button>
+    <button id="file" class="btn">Αποθήκευση σε αρχείο</button>
+    <button id="copy" class="btn">Αντιγραφή ως κείμενο</button>
+    <a class="btn go" href="/">Στο παιχνίδι</a>
+  </div>
+  <p id="saved" role="status"></p>
+</header>
+<main>
+  <section id="palette" aria-label="Τι μπορείς να βάλεις"></section>
+  <section id="lands" aria-label="Τα τετράγωνα του βουνού"></section>
+</main>
+<footer>
+  <label for="note">Σημειώσεις για μένα: τι να αλλάξει, δικές σου ιδέες, ό,τι θέλεις</label>
+  <textarea id="note" rows="4" maxlength="2000"></textarea>
+</footer>
+<div id="show" hidden role="dialog" aria-label="Η κίνηση">
+  <canvas id="scene"></canvas><div id="tags"></div>
+  <div class="showtop"><h2 id="showName"></h2><p id="showText"></p></div>
+  <div class="showbar"><p id="showResult" role="status"></p><div id="showBtns"></div><button id="showClose" class="btn alt" type="button">Πίσω στον χάρτη</button></div>
+</div>
+<script type="module" src="/js/plan.js"></script>
+</body>
+</html>
